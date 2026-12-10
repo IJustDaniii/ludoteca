@@ -2,7 +2,14 @@
 
 Biblioteca unificada de videojuegos para Windows 10/11: reúne tus juegos de Steam, Epic Games Store y los que tienes en el PC, con portada, descripción, tiempo de juego y logros. Ligera, funciona sin conexión y se actualiza sola.
 
-> **Estado:** en desarrollo (v0.1, esqueleto y actualización automática). Las capturas se añadirán con la interfaz (hito 3).
+> **Estado:** en desarrollo. La interfaz ya está completa pero con **datos de ejemplo**; la conexión con Steam, Epic y los juegos locales llega en los próximos hitos.
+
+![Inicio](docs/screenshots/inicio.png)
+
+| Biblioteca | Ficha de juego |
+|---|---|
+| ![Biblioteca](docs/screenshots/biblioteca.png) | ![Ficha](docs/screenshots/ficha.png) |
+| ![Logros](docs/screenshots/logros.png) | ![Estadísticas](docs/screenshots/estadisticas.png) |
 
 ## Instalación
 

@@ -1,0 +1,140 @@
+import { useEffect, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { isTauri, useUpdater } from "../useUpdater";
+import { useStore, type DemoState } from "../store";
+
+const DEMO_CACHE_USED_MB = 212;
+
+export function Settings() {
+  const { t, prefs, setPrefs, demoState, setDemoState, toast } = useStore();
+  const upd = useUpdater();
+  const [version, setVersion] = useState("");
+
+  useEffect(() => {
+    if (isTauri()) void getVersion().then(setVersion);
+    else setVersion("dev");
+  }, []);
+
+  const soon = () => toast(t("toast.soon"));
+  const usedPct = Math.min(100, (DEMO_CACHE_USED_MB / prefs.cacheMb) * 100);
+
+  return (
+    <div className="page settings">
+      <h1>{t("settings.title")}</h1>
+
+      <section>
+        <h2>{t("settings.appearance")}</h2>
+        <div className="field">
+          <span>{t("settings.theme")}</span>
+          <div className="seg" role="group">
+            <button className={prefs.theme === "dark" ? "on" : ""} aria-pressed={prefs.theme === "dark"} onClick={() => setPrefs({ theme: "dark" })}>{t("settings.theme.dark")}</button>
+            <button className={prefs.theme === "light" ? "on" : ""} aria-pressed={prefs.theme === "light"} onClick={() => setPrefs({ theme: "light" })}>{t("settings.theme.light")}</button>
+          </div>
+        </div>
+        <div className="field">
+          <span>{t("settings.language")}</span>
+          <div className="seg" role="group">
+            <button className={prefs.lang === "es" ? "on" : ""} aria-pressed={prefs.lang === "es"} onClick={() => setPrefs({ lang: "es" })}>Español</button>
+            <button className={prefs.lang === "en" ? "on" : ""} aria-pressed={prefs.lang === "en"} onClick={() => setPrefs({ lang: "en" })}>English</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>{t("settings.updates")}</h2>
+        <div className="field"><span>{t("settings.version")}</span><strong>{version}</strong></div>
+        <label className="field">
+          <span>{t("settings.updates.auto")}</span>
+          <input type="checkbox" checked={upd.auto} onChange={(e) => upd.setAuto(e.target.checked)} />
+        </label>
+        <div className="field">
+          <button className="btn" disabled={upd.busy} onClick={() => void upd.check(true)}>{t("settings.updates.check")}</button>
+          <span className="muted">
+            {!isTauri() ? t("settings.updates.desktop") : upd.upToDate ? t("settings.updates.latest") : upd.error ? `${t("settings.updates.failed")}: ${upd.error}` : ""}
+          </span>
+        </div>
+        {upd.info?.notes && (
+          <>
+            <h3>{t("settings.updates.notes", { v: upd.info.version })}</h3>
+            <pre className="notes">{upd.info.notes}</pre>
+          </>
+        )}
+      </section>
+
+      <section>
+        <h2>{t("settings.sync")}</h2>
+        <div className="field">
+          <span>{t("settings.sync.every")}</span>
+          <select value={prefs.syncHours} onChange={(e) => setPrefs({ syncHours: Number(e.target.value) })}>
+            {[1, 3, 6, 12, 24].map((n) => <option key={n} value={n}>{t("settings.sync.hours", { n })}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <button className="btn" onClick={soon}>{t("settings.sync.now")}</button>
+          <span className="muted">{t("settings.sync.never")}</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>{t("settings.cache")}</h2>
+        <div className="field">
+          <span>{t("settings.cache.budget")}</span>
+          <input type="range" min={100} max={5000} step={100} value={prefs.cacheMb} aria-label={t("settings.cache.budget")} onChange={(e) => setPrefs({ cacheMb: Number(e.target.value) })} />
+          <strong>{prefs.cacheMb} MB</strong>
+        </div>
+        <div className="progress"><div className="progress-fill" style={{ width: `${usedPct}%` }} /></div>
+        <p className="muted small">{t("settings.cache.usage", { used: DEMO_CACHE_USED_MB, budget: prefs.cacheMb })}</p>
+        <button className="btn" onClick={() => toast(t("toast.cleared"))}>{t("settings.cache.clear")}</button>
+        <p className="muted small">{t("settings.cache.note")}</p>
+      </section>
+
+      <section>
+        <h2>{t("settings.startup")}</h2>
+        <label className="field">
+          <span>{t("settings.startup.minimized")}</span>
+          <input type="checkbox" checked={prefs.startMinimized} onChange={(e) => { setPrefs({ startMinimized: e.target.checked }); soon(); }} />
+        </label>
+      </section>
+
+      <section>
+        <h2>{t("settings.accounts")}</h2>
+        {(["steam", "epic", "sgdb"] as const).map((k) => (
+          <div key={k} className="field">
+            <span>{t(`settings.accounts.${k}`)}</span>
+            <button className="btn" onClick={soon}>{t("settings.accounts.connect")}</button>
+            <span className="muted small">{t("settings.accounts.soon")}</span>
+          </div>
+        ))}
+      </section>
+
+      <section>
+        <h2>{t("settings.data")}</h2>
+        <div className="field">
+          <button className="btn" onClick={soon}>{t("settings.data.export")}</button>
+          <button className="btn" onClick={soon}>{t("settings.data.import")}</button>
+          <span className="muted small">{t("settings.data.soon")}</span>
+        </div>
+      </section>
+
+      <section>
+        <h2>{t("settings.demo")}</h2>
+        <p className="muted small">{t("settings.demo.text")}</p>
+        <div className="seg" role="group">
+          {(["normal", "loading", "empty", "error"] as DemoState[]).map((s) => (
+            <button key={s} className={demoState === s ? "on" : ""} aria-pressed={demoState === s} onClick={() => setDemoState(s)}>{t(`settings.demo.${s}`)}</button>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2>{t("settings.keys")}</h2>
+        <dl className="keys">
+          <dt><kbd>/</kbd> · <kbd>Ctrl</kbd>+<kbd>K</kbd></dt><dd>{t("settings.keys.search")}</dd>
+          <dt><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd></dt><dd>{t("settings.keys.arrows")}</dd>
+          <dt><kbd>Enter</kbd></dt><dd>{t("settings.keys.open")}</dd>
+          <dt><kbd>Esc</kbd></dt><dd>{t("settings.keys.back")}</dd>
+        </dl>
+      </section>
+    </div>
+  );
+}

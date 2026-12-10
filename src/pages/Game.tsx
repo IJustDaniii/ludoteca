@@ -1,0 +1,127 @@
+import { useState } from "react";
+import type { Game as GameT, Status } from "../types";
+import { gameHref, GAME_TABS, type GameTab } from "../router";
+import { useStore } from "../store";
+import { achievementProgress } from "../lib/filter";
+import { formatPlaytime, formatRelative } from "../lib/format";
+import { Icon } from "../components/Icon";
+import { PlatformBadge, ProgressBar, StateView } from "../components/bits";
+import { AchievementsTab } from "./AchievementsTab";
+import { SessionsTab } from "./SessionsTab";
+import { EditTab } from "./EditTab";
+
+const STATUSES: Status[] = ["none", "playing", "completed", "pending", "dropped"];
+
+export function GamePage({ id, tab }: { id: string; tab: GameTab }) {
+  const { t, games, updateGame, prefs, toast } = useStore();
+  const game = games.find((g) => g.id === id);
+  if (!game) {
+    return (
+      <StateView
+        kind="empty"
+        title={t("game.notfound")}
+        actions={<a className="btn primary" href="#/library">{t("game.back")}</a>}
+      />
+    );
+  }
+  const ap = achievementProgress(game);
+  const h = game.hue;
+
+  return (
+    <div className="game">
+      <div className="banner" style={{ background: `linear-gradient(120deg, hsl(${h} 60% 34%), hsl(${(h + 60) % 360} 65% 14%))` }}>
+        <a className="banner-back" href="#/library"><Icon name="back" size={16} /> {t("game.back")}</a>
+        <div className="banner-logo">{game.title}</div>
+      </div>
+
+      <div className="strip">
+        {game.installed ? (
+          <button className="btn play" onClick={() => toast(t("demo.action"))}><Icon name="play" size={18} fill /> {t("game.play")}</button>
+        ) : (
+          <button className="btn play install" onClick={() => toast(t("demo.action"))}><Icon name="download" size={18} /> {t("game.install")}</button>
+        )}
+        <div className="stat"><span className="stat-label">{t("game.playtime")}</span><span className="stat-value">{formatPlaytime(game.minutes, prefs.lang)}</span></div>
+        <div className="stat"><span className="stat-label">{t("game.lastsession")}</span><span className="stat-value">{game.lastPlayed ? formatRelative(game.lastPlayed, prefs.lang) : t("never")}</span></div>
+        <div className="stat stat-ach">
+          <span className="stat-label">{t("game.achievements")}</span>
+          {ap.total ? (
+            <>
+              <span className="stat-value">{ap.done}/{ap.total} <span className="muted">({ap.pct} %)</span></span>
+              <ProgressBar value={ap.pct} label={t("game.achievements")} />
+            </>
+          ) : (
+            <span className="stat-value muted">—</span>
+          )}
+        </div>
+        <div className="stat"><span className="stat-label">{t("game.platform")}</span><span className="stat-value plats">{game.platforms.map((p) => <PlatformBadge key={p} platform={p} label />)}</span></div>
+        <span className="spacer" />
+        <button
+          className={`icon-btn lg${game.favorite ? " fav" : ""}`}
+          aria-pressed={game.favorite}
+          title={t("game.favorite")}
+          aria-label={t("game.favorite")}
+          onClick={() => updateGame(game.id, { favorite: !game.favorite })}
+        >
+          <Icon name="heart" size={20} fill={game.favorite} />
+        </button>
+        <select aria-label={t("summary.status")} value={game.status} onChange={(e) => updateGame(game.id, { status: e.target.value as Status })}>
+          {STATUSES.map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
+        </select>
+      </div>
+
+      <div className="tabs" role="tablist">
+        {GAME_TABS.map((k) => (
+          <a key={k} role="tab" aria-selected={tab === k} className={tab === k ? "tab on" : "tab"} href={gameHref(game.id, k)}>
+            {t(`tab.${k}`)}
+          </a>
+        ))}
+      </div>
+
+      <div className="tab-body" role="tabpanel">
+        {tab === "resumen" && <Summary game={game} />}
+        {tab === "logros" && <AchievementsTab game={game} />}
+        {tab === "sesiones" && <SessionsTab game={game} />}
+        {tab === "editar" && <EditTab key={game.id} game={game} />}
+      </div>
+    </div>
+  );
+}
+
+function Summary({ game }: { game: GameT }) {
+  const { t } = useStore();
+  const [shot, setShot] = useState(0);
+  return (
+    <div className="summary">
+      <div className="summary-main">
+        <h2>{t("summary.about")}</h2>
+        <p className="desc">{game.description}</p>
+        <h2>{t("summary.screenshots")}</h2>
+        <div className="shots">
+          {[0, 1, 2, 3].map((i) => (
+            <button
+              key={i}
+              className={`shot${shot === i ? " on" : ""}`}
+              aria-label={`${t("summary.screenshots")} ${i + 1}`}
+              style={{ background: `linear-gradient(${120 + i * 40}deg, hsl(${(game.hue + i * 25) % 360} 50% 35%), hsl(${(game.hue + 70 + i * 25) % 360} 55% 15%))` }}
+              onClick={() => setShot(i)}
+            />
+          ))}
+        </div>
+        <p className="muted small">{t("summary.screenshots.note")}</p>
+      </div>
+      <aside className="summary-side">
+        <h2>{t("summary.details")}</h2>
+        <dl>
+          <dt>{t("summary.developer")}</dt><dd>{game.developer}</dd>
+          <dt>{t("summary.publisher")}</dt><dd>{game.publisher}</dd>
+          <dt>{t("summary.year")}</dt><dd>{game.year}</dd>
+          <dt>{t("summary.genres")}</dt><dd className="tags">{game.genres.map((x) => <span key={x} className="tag">{x}</span>)}</dd>
+          {game.tags.length > 0 && (<><dt>{t("summary.tags")}</dt><dd className="tags">{game.tags.map((x) => <span key={x} className="tag soft">{x}</span>)}</dd></>)}
+          {game.collections.length > 0 && (<><dt>{t("summary.collections")}</dt><dd className="tags">{game.collections.map((x) => <a key={x} className="tag soft" href={`#/collections/${encodeURIComponent(x)}`}>{x}</a>)}</dd></>)}
+          <dt>{t("summary.sources")}</dt><dd className="tags">{game.platforms.map((p) => <PlatformBadge key={p} platform={p} label />)}</dd>
+          <dt>{t("summary.status")}</dt><dd>{t(`status.${game.status}`)}</dd>
+        </dl>
+      </aside>
+    </div>
+  );
+}
