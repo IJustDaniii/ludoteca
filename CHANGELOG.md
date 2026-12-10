@@ -4,6 +4,15 @@ Formato: [Conventional Commits](https://www.conventionalcommits.org/es/) y [SemV
 
 <!-- next -->
 
+## 0.1.1 - 2026-12-10
+
+### Novedades
+- añadir lema bajo el título para probar la actualización
+
+### Correcciones
+- incluir las notas del changelog en latest.json
+
+
 ## 0.1.0 - 2026-12-10
 
 ### Novedades
