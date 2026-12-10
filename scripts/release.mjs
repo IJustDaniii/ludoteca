@@ -58,7 +58,10 @@ edit("package.json", (s) => s.replace(/"version": "[^"]+"/, `"version": "${next}
 edit("src-tauri/tauri.conf.json", (s) => s.replace(/"version": "[^"]+"/, `"version": "${next}"`));
 edit("src-tauri/Cargo.toml", (s) => s.replace(/^version = "[^"]+"/m, `version = "${next}"`));
 edit("CHANGELOG.md", (s) => s.replace("<!-- next -->", `<!-- next -->\n\n${section}`));
-sh("npm", ["install", "--package-lock-only", "--ignore-scripts"], { shell: true });
+const lock = JSON.parse(readFileSync("package-lock.json", "utf8"));
+lock.version = next;
+lock.packages[""].version = next;
+writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
 sh("cargo", ["update", "-p", "ludoteca", "--offline"], { cwd: "src-tauri" });
 
 git("add", "-A");
