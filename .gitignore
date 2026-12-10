@@ -1,0 +1,10 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+*.key
+*.key.pub.bak
+.env*
+*.log
+.DS_Store
+notes.md

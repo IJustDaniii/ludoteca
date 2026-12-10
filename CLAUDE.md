@@ -1,0 +1,30 @@
+# Ludoteca: guía para sesiones de Claude
+
+App de escritorio (Windows 10/11) que unifica la biblioteca de juegos de Steam, Epic y locales. Repo público `IJustDaniii/ludoteca`, licencia MIT, **solo Windows**. Idioma de la interfaz y la documentación: español (i18n preparado para inglés).
+
+## Stack y comandos
+- Tauri 2 (Rust) + React + TypeScript + Vite. SQLite local, secretos con `keyring`, rejilla con `@tanstack/react-virtual`.
+- `npm run tauri -- dev` desarrollo · `npm run lint` · `npm test` · `npm run test:rust` · `npx tsc --noEmit`
+- `npm run release -- patch|minor|major` publica (ver RELEASING.md).
+- En esta máquina `npx` y `npm create` fallan (error de `node` entre comillas): ejecutar binarios con `node node_modules/<paquete>/...` o `npm run`.
+
+## Reglas obligatorias
+- **Primero offline**: la app funciona con lo guardado; la red solo para sincronizar. Sin bucles de sondeo con la app inactiva.
+- Sincronización incremental (máx. cada 6 h al abrir, configurable, más botón manual). Metadatos: 30 días. Logros: al abrir la ficha, máx. cada 24 h. Imágenes perezosas, WebP ~300x450, sin originales. Caché con presupuesto (500 MB) y LRU; las imágenes subidas por el usuario (máx. 1200 px) nunca cuentan ni se borran.
+- Objetivos: arranque < 1,5 s con 1.000 juegos, < 150 MB RAM en reposo (WebView2 incluido), CPU ~0 %.
+- Datos del usuario en la carpeta de datos, nunca en la de instalación. Migraciones solo hacia delante con copia previa.
+- Ediciones del usuario en tabla aparte: la sincronización no las pisa.
+- Secretos solo en el almacén de credenciales; nunca en repo, logs ni workflows. Sin telemetría. Nunca pedir contraseñas de Steam/Epic.
+- Tauri con permisos mínimos, CSP estricta, rutas validadas; solo se ejecutan los juegos que el usuario registró.
+- Sin acciones irreversibles (borrar repos, releases estables, force push) sin avisar. Commits convencionales.
+
+## Decisiones técnicas (verificadas en dic. 2026)
+- Updater: `tauri-plugin-updater` 2.x, NSIS `currentUser`, `createUpdaterArtifacts: true`, endpoint `releases/latest/download/latest.json`. `install()` termina el proceso en Windows; `restart_after_install(false)` para instalar al cerrar. La release debe estar publicada (no borrador).
+- Steam: portadas con rutas fijas dan 404 en juegos nuevos; usar `IStoreBrowseService/GetItems/v1` (público) para las rutas con hash. `GetOwnedGames` con clave del usuario; `rtime_last_played` solo llega para el dueño de la clave. Logros: `GetPlayerAchievements`, esquema/rareza con `IPlayerService/GetGameAchievements/v1` (público). `appdetails` ~200 peticiones/5 min.
+- Epic: `legendary` 0.21.1 (GPL-3.0) descargado al conectar, SHA-256 verificado, `LEGENDARY_CONFIG_PATH` propio, token cifrado con DPAPI. Da biblioteca y logros (`legendary achievements`), no tiempo de juego. Usa servicios internos de Epic: aislado y desactivable.
+- SteamGridDB (clave del usuario) e IGDB (Twitch, 4 req/s, no comercial) para portadas/metadatos; siempre con confirmación del usuario.
+- Firma del updater: clave privada fuera del repo (`Documentos\Claves\Ludoteca`) y en secretos del repo.
+
+## Hitos
+1 plan ✔ · 2 esqueleto+CI+release+updater · 3 interfaz con datos de ejemplo (aprobación del usuario) · 4 BD, locales, tracker · 5 Steam · 6 Epic · 7 portadas/caché/sync · 8 estadísticas, pulido, medición.
+Cada hito: tests en verde, commit, resumen, y release si toca.
