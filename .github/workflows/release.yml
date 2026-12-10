@@ -22,6 +22,7 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           awk -v v="$v" '$0 ~ "^## "v" " {f=1; next} /^## / {f=0} f' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Versión $v" > notes.md
+          { echo "body<<EOF_NOTES"; cat notes.md; echo "EOF_NOTES"; } >> "$GITHUB_OUTPUT"
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -30,7 +31,7 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Ludoteca ${{ github.ref_name }}
-          releaseBody: ""
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           prerelease: false
           updaterJsonPreferNsis: true
