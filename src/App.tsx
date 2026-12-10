@@ -40,7 +40,7 @@ export function App() {
   return (
     <main className="app">
       <h1>Ludoteca</h1>
-      <p className="muted">Versión {version}</p>
+      <p className="muted">Versión {version} · Tu biblioteca de juegos, en un solo sitio</p>
 
       {update?.ready && (
         <div className="banner" role="status">
