@@ -41,6 +41,8 @@ pub struct Owned {
     pub name: String,
     pub minutes: i64,
     pub last_played: Option<String>,
+    /// Iconito pequeño del juego (URL de la tienda).
+    pub icon: Option<String>,
 }
 
 pub fn owned_games(http: &dyn Http, key: &str, steamid: &str) -> Res<Vec<Owned>> {
@@ -60,8 +62,9 @@ pub fn owned_games(http: &dyn Http, key: &str, steamid: &str) -> Res<Vec<Owned>>
         .iter()
         .filter_map(|g| {
             let appid = g.get("appid")?.as_u64()? as u32;
+            let icon = g.get("img_icon_url").and_then(Value::as_str).filter(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric())).map(|h| format!("{ICON_BASE}{appid}/{h}.jpg"));
             let last = g.get("rtime_last_played").and_then(Value::as_i64).filter(|t| *t > 0).and_then(|t| chrono::DateTime::from_timestamp(t, 0)).map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
-            Some(Owned { appid, name: g.get("name").and_then(Value::as_str).unwrap_or("").to_string(), minutes: g.get("playtime_forever").and_then(Value::as_i64).unwrap_or(0), last_played: last })
+            Some(Owned { appid, name: g.get("name").and_then(Value::as_str).unwrap_or("").to_string(), minutes: g.get("playtime_forever").and_then(Value::as_i64).unwrap_or(0), last_played: last, icon })
         })
         .collect())
 }
@@ -83,6 +86,7 @@ pub fn sync_library(conn: &mut Connection, owned: &[Owned], installed: &HashMap<
         let ext = o.appid.to_string();
         let inst = installed.get(&o.appid);
         let (installed_flag, path) = (inst.is_some() as i64, inst.map(|i| i.install_dir.to_string_lossy().to_string()).unwrap_or_default());
+        let icon = o.icon.clone();
         let existing: Option<i64> = tx.query_row("SELECT id FROM sources WHERE platform='steam' AND external_id=?1", [&ext], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
         if let Some(sid) = existing {
             tx.execute(
@@ -91,6 +95,9 @@ pub fn sync_library(conn: &mut Connection, owned: &[Owned], installed: &HashMap<
             )
             .map_err(|e| e.to_string())?;
             rep.updated += 1;
+            if let Some(u) = &icon {
+                tx.execute("INSERT INTO game_icons(game_id,url) SELECT game_id,?1 FROM sources WHERE id=?2 ON CONFLICT(game_id) DO UPDATE SET url=excluded.url", params![u, sid]).map_err(|e| e.to_string())?;
+            }
             continue;
         }
         let linked: Option<String> = tx.query_row("SELECT game_id FROM edits WHERE steam_appid=?1 LIMIT 1", [o.appid], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
@@ -108,6 +115,9 @@ pub fn sync_library(conn: &mut Connection, owned: &[Owned], installed: &HashMap<
             params![game_id, ext, o.name, o.minutes, o.last_played, installed_flag, path],
         )
         .map_err(|e| e.to_string())?;
+        if let Some(u) = &icon {
+            tx.execute("INSERT INTO game_icons(game_id,url) VALUES (?1,?2) ON CONFLICT(game_id) DO UPDATE SET url=excluded.url", params![game_id, u]).map_err(|e| e.to_string())?;
+        }
         rep.added += 1;
     }
     tx.commit().map_err(|e| e.to_string())?;
@@ -156,7 +166,7 @@ fn resolve_assets(appid: u32, assets: &Value) -> Value {
     serde_json::json!({
         "cover": list(vec![get("library_capsule_2x"), get("library_capsule")], vec![fixed("library_600x900.jpg")]),
         "banner": list(vec![get("library_hero_2x"), get("library_hero"), get("page_background_path").map(|_| fixed("page_bg_raw.jpg"))], vec![fixed("library_hero.jpg"), fixed("header.jpg")]),
-        "logo": list(vec![], vec![fixed("logo.png")]),
+        "logo": list(vec![get("library_logo_2x"), get("library_logo")], vec![fixed("logo.png"), fixed("library_logo.png")]),
         "wide": list(vec![get("main_capsule"), get("header")], vec![fixed("header.jpg")]),
     })
 }
@@ -637,7 +647,7 @@ mod tests {
     use crate::net::fake::Fake;
 
     const OWNED: &str = r#"{"response":{"game_count":2,"games":[
-        {"appid":1145360,"name":"Hades","playtime_forever":600,"rtime_last_played":1760000000},
+        {"appid":1145360,"name":"Hades","img_icon_url":"abc","playtime_forever":600,"rtime_last_played":1760000000},
         {"appid":400,"name":"Portal","playtime_forever":0,"rtime_last_played":0}]}}"#;
 
     fn inst(appid: u32) -> HashMap<u32, Installed> {
@@ -649,8 +659,9 @@ mod tests {
         let h = Fake::with(&[("GetOwnedGames", OWNED)]);
         let g = owned_games(&h, "KEY", "7656119").unwrap();
         assert_eq!(g.len(), 2);
-        assert_eq!(g[0], Owned { appid: 1145360, name: "Hades".into(), minutes: 600, last_played: Some("2025-10-09T08:53:20Z".into()) });
+        assert_eq!(g[0], Owned { appid: 1145360, name: "Hades".into(), minutes: 600, last_played: Some("2025-10-09T08:53:20Z".into()), icon: Some("https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/1145360/abc.jpg".into()) });
         assert_eq!(g[1].last_played, None);
+        assert_eq!(g[1].icon, None);
     }
 
     #[test]
@@ -664,11 +675,11 @@ mod tests {
     #[test]
     fn sincroniza_sin_duplicar_y_no_pisa_ediciones() {
         let mut c = db::memory();
-        let owned = vec![Owned { appid: 1145360, name: "Hades".into(), minutes: 600, last_played: None }];
+        let owned = vec![Owned { appid: 1145360, name: "Hades".into(), minutes: 600, last_played: None, icon: None }];
         let r = sync_library(&mut c, &owned, &inst(1145360)).unwrap();
         assert_eq!((r.added, r.updated), (1, 0));
         crate::db::library::save_edit(&c, "steam-1145360", &serde_json::json!({"title": "Mi Hades", "favorite": true})).unwrap();
-        let owned2 = vec![Owned { appid: 1145360, name: "Hades GOTY".into(), minutes: 700, last_played: Some("2026-01-01T00:00:00Z".into()) }];
+        let owned2 = vec![Owned { appid: 1145360, name: "Hades GOTY".into(), minutes: 700, last_played: Some("2026-01-01T00:00:00Z".into()), icon: None }];
         let r = sync_library(&mut c, &owned2, &HashMap::new()).unwrap();
         assert_eq!((r.added, r.updated), (0, 1));
         let g = &crate::db::library::library(&c).unwrap()[0];
@@ -681,7 +692,7 @@ mod tests {
         let mut c = db::memory();
         let local = crate::db::library::add_local(&c, "Hades", "C:\\h.exe").unwrap();
         crate::db::library::save_edit(&c, &local, &serde_json::json!({"steamAppid": 1145360})).unwrap();
-        sync_library(&mut c, &[Owned { appid: 1145360, name: "Hades".into(), minutes: 300, last_played: None }], &HashMap::new()).unwrap();
+        sync_library(&mut c, &[Owned { appid: 1145360, name: "Hades".into(), minutes: 300, last_played: None, icon: None }], &HashMap::new()).unwrap();
         let lib = crate::db::library::library(&c).unwrap();
         assert_eq!(lib.len(), 1, "se une, no se duplica");
         assert_eq!(lib[0].platforms, vec!["steam", "local"]);
@@ -704,7 +715,7 @@ mod tests {
         assert!(it.images["cover"].as_array().unwrap().len() >= 2, "y la ruta fija de reserva");
 
         let mut c = db::memory();
-        sync_library(&mut c, &[Owned { appid: 1145360, name: "Hades".into(), minutes: 1, last_played: None }], &HashMap::new()).unwrap();
+        sync_library(&mut c, &[Owned { appid: 1145360, name: "Hades".into(), minutes: 1, last_played: None, icon: None }], &HashMap::new()).unwrap();
         let tags = HashMap::from([(3959, "Roguelike".to_string()), (42804, "Acción".to_string()), (9, "Estrategia".to_string())]);
         assert_eq!(apply_items(&c, &items, &tags).unwrap(), 1);
         let g = &crate::db::library::library(&c).unwrap()[0];
@@ -722,7 +733,7 @@ mod tests {
     #[test]
     fn logros_con_progreso_real_y_ttl_de_24_horas() {
         let mut c = db::memory();
-        sync_library(&mut c, &[Owned { appid: 10, name: "Juego".into(), minutes: 1, last_played: None }], &HashMap::new()).unwrap();
+        sync_library(&mut c, &[Owned { appid: 10, name: "Juego".into(), minutes: 1, last_played: None, icon: None }], &HashMap::new()).unwrap();
         let h = Fake::with(&[("GetGameAchievements", SCHEMA), ("GetPlayerAchievements", PLAYER), ("appdetails", r#"{"10":{"success":false}}"#)]);
         let r = refresh_game(&h, &mut c, Some(("K", "S")), "steam-10", "spanish", false).unwrap();
         assert!(r.achievements);

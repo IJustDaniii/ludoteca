@@ -50,6 +50,19 @@ export function Settings() {
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [dups, setDups] = useState(false);
+  const [prefetching, setPrefetching] = useState(false);
+  const prefetch = async () => {
+    setPrefetching(true);
+    try {
+      const r = await api.imagesPrefetch();
+      await reload();
+      await refreshCache();
+      toast(t("images.all.done", { done: r.done, total: r.total }));
+    } catch (e) {
+      toast(errText(e));
+    }
+    setPrefetching(false);
+  };
   const refreshCache = () => api.cacheStats().then(setCache).catch(() => undefined);
 
   useEffect(() => {
@@ -158,6 +171,12 @@ export function Settings() {
         </div>
         <div className="progress"><div className="progress-fill" style={{ width: `${usedPct}%` }} /></div>
         <p className="muted small">{t("settings.cache.usage", { used: Math.round(usedMb), budget: prefs.cacheMb })}</p>
+        {!demo && (
+          <p>
+            <button className="btn" disabled={prefetching} onClick={() => void prefetch()}>{prefetching ? t("steam.working") : t("images.all")}</button>
+            <span className="muted small"> {t("images.all.help")}</span>
+          </p>
+        )}
         <button className="btn" onClick={() => void clearCache()}>{t("settings.cache.clear")}</button>
         <p className="muted small">{t("settings.cache.note")}</p>
       </section>

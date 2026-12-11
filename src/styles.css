@@ -205,7 +205,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 .side-row.active { background: var(--select); color: var(--text); }
 .side-row .nm { overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
 .side-row.dim .nm { opacity: 0.6; }
-.side-ico { width: 16px; height: 16px; border-radius: 2px; flex: none; display: grid; place-items: center; font-size: 9px; font-weight: 800; color: #fff; overflow: hidden; }
+.side-ico { width: 20px; height: 20px; border-radius: 2px; flex: none; display: grid; place-items: center; font-size: 9px; font-weight: 800; color: #fff; overflow: hidden; }
 .side-ico img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .nav-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 10px; background: none; border: 0; color: var(--text-2); cursor: pointer; text-align: left; border-radius: var(--radius); }
 .nav-item:hover { background: var(--surface-hover); color: var(--text); }
@@ -291,11 +291,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width
 
 /* ---------- Ficha ---------- */
 .game { height: 100%; overflow-y: auto; }
-.banner { position: relative; height: 340px; display: flex; align-items: flex-end; justify-content: flex-start; background-size: cover; background-position: center 25%; }
+.banner { position: relative; aspect-ratio: 1920 / 620; min-height: 240px; max-height: 440px; width: 100%; display: flex; align-items: flex-end; justify-content: flex-start; background-size: cover; background-position: center top; background-repeat: no-repeat; }
 .banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(27, 40, 56, 0) 25%, var(--bg) 100%); }
 :root[data-theme="light"] .banner::after { background: linear-gradient(to bottom, rgba(233, 238, 243, 0) 25%, var(--bg) 100%); }
 .banner-logo { position: relative; z-index: 1; font-size: clamp(28px, 4.5vw, 54px); font-weight: 800; letter-spacing: 0.01em; padding: 0 28px 28px; color: #fff; text-shadow: 0 4px 18px rgba(0, 0, 0, 0.7); max-width: 80%; }
-.banner-logo img { max-height: 120px; max-width: 100%; display: block; }
+.banner-logo img { max-height: clamp(110px, 17vw, 210px); max-width: min(440px, 46vw); display: block; filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.55)); }
 .banner-back { position: absolute; z-index: 2; top: 12px; left: 20px; display: inline-flex; gap: 6px; align-items: center; background: rgba(0, 0, 0, 0.5); color: #fff; padding: 5px 12px; border-radius: var(--radius); transition: background var(--t); }
 .banner-back:hover { background: rgba(0, 0, 0, 0.75); }
 .strip { position: relative; z-index: 2; margin: 0; display: flex; align-items: center; gap: 22px; padding: 14px 28px; background: var(--surface); flex-wrap: wrap; }

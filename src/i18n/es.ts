@@ -228,6 +228,7 @@ export const es = {
   "status.downloads": "Descargas: ninguna",
   "status.job.steam": "Sincronizando Steam",
   "status.job.epic": "Sincronizando Epic",
+  "status.job.images": "Descargando imágenes",
   "status.job.catalog": "Descargando catálogo de Steam",
   "side.add": "Añadir juego",
   "side.scan": "Buscar en el PC",
@@ -368,6 +369,9 @@ export const es = {
   "collections.delete": "Eliminar colección",
   "collections.delete.hint": "Los juegos no se borran.",
   "collections.newname": "Nuevo nombre",
+  "images.all": "Descargar todas las imágenes",
+  "images.all.help": "Baja iconos, portadas, fondos y logos de todos tus juegos de las tiendas para verlos sin conexión. Respeta el límite de la caché: si no caben, se borran las menos usadas.",
+  "images.all.done": "Imágenes: {done} de {total} listas.",
 } as const;
 
 export type Key = keyof typeof es;

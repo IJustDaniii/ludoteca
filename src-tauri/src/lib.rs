@@ -186,6 +186,7 @@ pub fn run() {
             cmd_epic::epic_sync,
             cmd_epic::epic_refresh_game,
             cmd_media::image_get,
+            cmd_media::images_prefetch,
             cmd_media::image_cache_stats,
             cmd_media::image_cache_clear,
             cmd_media::image_cache_budget,

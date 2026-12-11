@@ -139,6 +139,10 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX image_cache_used ON image_cache(last_used);
     "#,
+    // 4: iconitos pequeños de los juegos (barra lateral)
+    r#"
+    CREATE TABLE game_icons (game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE, url TEXT NOT NULL);
+    "#,
 ];
 
 pub fn schema_version() -> i64 {

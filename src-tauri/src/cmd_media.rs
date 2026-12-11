@@ -73,6 +73,44 @@ pub fn image_cache_budget(s: State<'_, AppState>, mb: u64) -> Res<()> {
     Ok(())
 }
 
+#[derive(Serialize)]
+pub struct Prefetch {
+    pub done: usize,
+    pub total: usize,
+    pub failed: usize,
+}
+
+/// Baja de una vez iconos, portadas, fondos y logos de los juegos con imagen remota (a petición del usuario).
+/// Las ya guardadas no se piden otra vez; el presupuesto de la caché sigue mandando.
+#[tauri::command(async)]
+pub fn images_prefetch(app: AppHandle, s: State<'_, AppState>) -> Res<Prefetch> {
+    let c = conn(&s)?;
+    let mut st = c
+        .prepare("SELECT game_id FROM sources WHERE platform='steam' UNION SELECT game_id FROM edits WHERE steam_appid IS NOT NULL UNION SELECT game_id FROM remote_images")
+        .map_err(|e| e.to_string())?;
+    let ids: Vec<String> = st.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?.filter_map(Result::ok).collect();
+    drop(st);
+    let kinds = ["icon", "cover", "logo", "banner"];
+    let total = ids.len() * kinds.len();
+    let (mut done, mut failed) = (0usize, 0usize);
+    for (i, id) in ids.iter().enumerate() {
+        for k in kinds {
+            match imgcache::image_for(&s.net, &c, &cache_dir(&s), id, k) {
+                Ok(Some(_)) => done += 1,
+                _ => failed += 1,
+            }
+        }
+        if i % 5 == 0 {
+            let _ = app.emit("sync-progress", serde_json::json!({ "task": "images", "done": (i + 1) * kinds.len(), "total": total }));
+        }
+    }
+    let _ = app.emit("sync-progress", serde_json::json!({ "task": "done", "done": 1, "total": 1 }));
+    if let Ok(mut f) = s.failed_images.lock() {
+        f.clear();
+    }
+    Ok(Prefetch { done, total, failed })
+}
+
 // ----- claves de SteamGridDB e IGDB -----
 
 #[derive(Serialize)]

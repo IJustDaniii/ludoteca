@@ -4,6 +4,7 @@ import type { Route } from "../router";
 import { gameHref, navigate } from "../router";
 import { useStore } from "../store";
 import { api, inTauri } from "../api";
+import { useRemoteImage } from "../lib/remoteImage";
 import { emptyFilters, normalize } from "../lib/filter";
 import type { Game, Platform } from "../types";
 import { Icon, type IconName } from "./Icon";
@@ -36,9 +37,12 @@ function loadCollapsed(): Record<string, boolean> {
 }
 
 function GameIcon({ game }: { game: Game }) {
+  // Iconito de la tienda (se baja solo al verlo); sin él, la inicial del juego.
+  const { demo } = useStore();
+  const src = useRemoteImage(game.id, "icon", game.remote && !demo);
   return (
     <span className="side-ico" style={{ background: `hsl(${game.hue} 45% 35%)` }} aria-hidden="true">
-      {game.title.charAt(0).toUpperCase()}
+      {src ? <img src={src} alt="" draggable={false} /> : game.title.charAt(0).toUpperCase()}
     </span>
   );
 }
@@ -199,7 +203,7 @@ export function StatusBar() {
     void api.onSyncProgress((p) => setJob(p.task === "done" || (p.done >= p.total && p.total <= 1 && p.done > 0) ? null : p)).then((u) => { off = u; });
     return () => off?.();
   }, [demo]);
-  const label = job ? (job.task === "epic" ? t("status.job.epic") : job.task === "catalog" ? t("status.job.catalog") : t("status.job.steam")) : "";
+  const label = job ? (job.task === "epic" ? t("status.job.epic") : job.task === "catalog" ? t("status.job.catalog") : job.task === "images" ? t("status.job.images") : t("status.job.steam")) : "";
   return (
     <footer className="statusbar" role="status">
       <span className={job ? "dot busy" : "dot"} aria-hidden="true" />

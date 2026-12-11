@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { api } from "../api";
 
-type Kind = "cover" | "banner" | "logo";
+type Kind = "cover" | "banner" | "logo" | "icon";
 
 // Imágenes ya resueltas en esta sesión (clave: juego/tipo). null = no hay (se dibuja la portada generada).
 const done = new Map<string, string | null>();
@@ -24,7 +24,7 @@ function release() {
 }
 
 export function forgetRemote(id: string) {
-  for (const k of ["cover", "banner", "logo"]) done.delete(`${id}/${k}`);
+  for (const k of ["cover", "banner", "logo", "icon"]) done.delete(`${id}/${k}`);
 }
 
 async function load(id: string, kind: Kind): Promise<string | null> {
