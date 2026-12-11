@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { api } from "../api";
 import type { Achievement, Game } from "../types";
 import { useStore } from "../store";
 import { formatDate, formatPercent } from "../lib/format";
@@ -18,7 +19,7 @@ function AchievementRow({ a, hue, manual, onToggle, onDelete }: { a: Achievement
         <input type="checkbox" className="ach-check" checked={!locked} onChange={onToggle} aria-label={a.name} />
       ) : (
         <span className="ach-icon" style={{ background: `hsl(${(hue + (a.id.length * 17)) % 360} 45% 32%)` }}>
-          <Icon name={hiddenLocked ? "lock" : "trophy"} size={20} />
+          {a.icon && !hiddenLocked ? <img src={a.icon} alt="" loading="lazy" /> : <Icon name={hiddenLocked ? "lock" : "trophy"} size={20} />}
         </span>
       )}
       <div className="ach-text">
@@ -42,7 +43,8 @@ function AchievementRow({ a, hue, manual, onToggle, onDelete }: { a: Achievement
 }
 
 export function AchievementsTab({ game }: { game: Game }) {
-  const { t, updateGame } = useStore();
+  const { t, updateGame, demo, run } = useStore();
+  const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [sortBy, setSortBy] = useState<SortBy>("rarity");
   const [draft, setDraft] = useState("");
@@ -59,29 +61,41 @@ export function AchievementsTab({ game }: { game: Game }) {
     };
   }, [game.achievements, sortBy]);
 
-  const setAch = (fn: (list: Achievement[]) => Achievement[]) => updateGame(game.id, (g) => ({ ...g, achievements: fn(g.achievements) }));
+  const setAch = (fn: (list: Achievement[]) => Achievement[]) =>
+    void updateGame(game.id, (g) => {
+      const achievements = fn(g.achievements);
+      return { ...g, achievements, achTotal: achievements.length, achDone: achievements.filter((x) => x.unlockedAt).length };
+    });
 
-  if (game.achievementsSource === "none") {
+  if (game.achievementsSource === "none" && !creating) {
     const epicOnly = game.platforms.length === 1 && game.platforms[0] === "epic";
     return (
       <StateView
         kind="empty"
         title={epicOnly ? t("ach.none.epic.title") : t("ach.none.title")}
         text={epicOnly ? t("ach.none.epic.text") : t("ach.none.text")}
-        actions={<button className="btn primary" onClick={() => updateGame(game.id, { achievementsSource: "manual" })}>{t("ach.none.create")}</button>}
+        actions={<button className="btn primary" onClick={() => (demo ? void updateGame(game.id, { achievementsSource: "manual" }) : setCreating(true))}>{t("ach.none.create")}</button>}
       />
     );
   }
 
-  const manual = game.achievementsSource === "manual";
+  const manual = game.achievementsSource === "manual" || creating;
   const addManual = () => {
     const name = draft.trim();
     if (!name) return;
-    setAch((l) => [...l, { id: `m${Date.now()}`, name, description: "", unlockedAt: null, rarity: null, hidden: false }]);
+    if (demo) setAch((l) => [...l, { id: `m${Date.now()}`, name, description: "", unlockedAt: null, rarity: null, hidden: false }]);
+    else void run(() => api.achAdd(game.id, name, ""), true);
     setDraft("");
   };
-  const toggle = (id: string) => setAch((l) => l.map((a) => (a.id === id ? { ...a, unlockedAt: a.unlockedAt ? null : new Date().toISOString() } : a)));
-  const remove = (id: string) => setAch((l) => l.filter((a) => a.id !== id));
+  const toggle = (id: string) => {
+    const cur = game.achievements.find((a) => a.id === id);
+    if (demo) setAch((l) => l.map((a) => (a.id === id ? { ...a, unlockedAt: a.unlockedAt ? null : new Date().toISOString() } : a)));
+    else void run(() => api.achSet(game.id, id, !cur?.unlockedAt), true);
+  };
+  const remove = (id: string) => {
+    if (demo) setAch((l) => l.filter((a) => a.id !== id));
+    else void run(() => api.achDelete(game.id, id), true);
+  };
 
   const section = (title: string, list: Achievement[]) =>
     list.length > 0 && (

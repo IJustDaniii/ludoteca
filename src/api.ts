@@ -1,0 +1,82 @@
+// Capa de acceso a datos. En la app de escritorio habla con el backend Rust (SQLite);
+// en el navegador (desarrollo) o con ?games=N usa datos de ejemplo en memoria.
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { Achievement, Game, Session } from "./types";
+
+export const inTauri = (): boolean => typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+/** Modo demo: solo en desarrollo (navegador) o al pedirlo con ?games=N. */
+export function demoCount(): number | null {
+  if (typeof window === "undefined") return null;
+  const raw = new URLSearchParams(window.location.search).get("games");
+  if (raw !== null) {
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? Math.min(n, 5000) : 32;
+  }
+  return inTauri() ? null : 32;
+}
+export const isDemo = (): boolean => demoCount() !== null;
+
+export interface AppInfo {
+  dataDir: string;
+  imagesDir: string;
+  version: string;
+}
+
+export interface Detail {
+  achievements: Achievement[];
+  sessions: Session[];
+}
+
+export interface InboxItem {
+  id: number;
+  name: string;
+  exePath: string;
+  folder: string;
+  origin: string;
+  size: number;
+  likely: boolean;
+}
+
+type Raw = Omit<Game, "achievements" | "sessions">;
+
+export function errText(e: unknown): string {
+  return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
+}
+
+export const api = {
+  info: () => invoke<AppInfo>("app_info"),
+  async library(imagesDir: string): Promise<Game[]> {
+    const raw = await invoke<Raw[]>("library");
+    const url = (n: string | null) => (n ? convertFileSrc(`${imagesDir}\\${n}`) : null);
+    return raw.map((g) => ({ ...g, cover: url(g.cover), banner: url(g.banner), logo: url(g.logo), achievements: [], sessions: [] }));
+  },
+  detail: (id: string) => invoke<Detail>("game_detail", { id }),
+  addLocal: (title: string, exePath: string) => invoke<string>("add_local_game", { title, exePath }),
+  deleteGame: (id: string) => invoke<void>("delete_game", { id }),
+  saveEdit: (id: string, patch: Record<string, unknown>) => invoke<void>("save_edit", { id, patch }),
+  pickExe: () => invoke<string | null>("pick_exe"),
+  suggestTitle: (exePath: string) => invoke<string>("suggest_title", { exePath }),
+  setImage: (id: string, kind: "cover" | "banner" | "logo") => invoke<string | null>("set_game_image", { id, kind }),
+  clearImage: (id: string, kind: "cover" | "banner" | "logo") => invoke<void>("clear_game_image", { id, kind }),
+  running: () => invoke<string[]>("running_games"),
+  launch: (id: string) => invoke<void>("launch_game", { id }),
+  addSession: (id: string, start: string, minutes: number) => invoke<void>("add_session", { id, start, minutes }),
+  deleteSession: (id: string, start: string) => invoke<void>("delete_session", { id, start }),
+  setBaseMinutes: (id: string, minutes: number) => invoke<void>("set_base_minutes", { id, minutes }),
+  achAdd: (id: string, name: string, description: string) => invoke<string>("ach_add", { id, name, description }),
+  achSet: (id: string, achId: string, unlocked: boolean) => invoke<void>("ach_set", { id, achId, unlocked }),
+  achDelete: (id: string, achId: string) => invoke<void>("ach_delete", { id, achId }),
+  duplicates: () => invoke<string[][]>("duplicates"),
+  mergeGames: (keep: string, drop: string) => invoke<void>("merge_games", { keep, drop }),
+  scanRun: () => invoke<number>("scan_run"),
+  inboxList: () => invoke<InboxItem[]>("inbox_list"),
+  inboxImport: (items: { id: number; title: string }[]) => invoke<string[]>("inbox_import", { items }),
+  inboxDismiss: (ids: number[]) => invoke<void>("inbox_dismiss", { ids }),
+  getSettings: () => invoke<Record<string, string>>("get_settings"),
+  setSetting: (key: string, value: string) => invoke<void>("set_setting", { key, value }),
+  exportBackup: () => invoke<string | null>("export_backup"),
+  importBackup: () => invoke<string | null>("import_backup"),
+  onGameState: (fn: (p: { id: string; running: boolean; minutes: number }) => void) => listen<{ id: string; running: boolean; minutes: number }>("game-state", (e) => fn(e.payload)),
+};

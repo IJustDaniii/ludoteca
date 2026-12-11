@@ -12,12 +12,16 @@ export interface Achievement {
   /** % global de jugadores que lo tienen. null en logros manuales. */
   rarity: number | null;
   hidden: boolean;
+  icon?: string | null;
+  origin?: string;
 }
 
 export interface Session {
   /** ISO de inicio. */
   start: string;
   minutes: number;
+  /** false = no suma al total (tiempo local de un juego que ya mide Steam). */
+  counted?: boolean;
 }
 
 export interface Game {
@@ -42,7 +46,16 @@ export interface Game {
   args: string;
   workDir: string;
   achievementsSource: AchievementsSource;
+  /** Recuentos siempre presentes; la lista completa solo se carga al abrir la ficha. */
+  achDone: number;
+  achTotal: number;
   achievements: Achievement[];
   sessions: Session[];
   collections: string[];
+  cover: string | null;
+  banner: string | null;
+  logo: string | null;
+  steamAppid: number | null;
+  steamOwned: boolean;
+  epicApp: string | null;
 }

@@ -1,19 +1,44 @@
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri, useUpdater } from "../useUpdater";
+import { api, errText } from "../api";
 import { useStore, type DemoState } from "../store";
 
 const DEMO_CACHE_USED_MB = 212;
 
 export function Settings() {
-  const { t, prefs, setPrefs, demoState, setDemoState, toast } = useStore();
+  const { t, prefs, setPrefs, demoState, setDemoState, toast, demo, reload } = useStore();
+  const [dataDir, setDataDir] = useState("");
   const upd = useUpdater();
   const [version, setVersion] = useState("");
 
   useEffect(() => {
     if (isTauri()) void getVersion().then(setVersion);
     else setVersion("dev");
-  }, []);
+    if (!demo) void api.info().then((i) => setDataDir(i.dataDir)).catch(() => undefined);
+  }, [demo]);
+
+  const exportBackup = async () => {
+    if (demo) return soon();
+    try {
+      const p = await api.exportBackup();
+      if (p) toast(t("settings.data.exported", { path: p }));
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
+  const importBackup = async () => {
+    if (demo) return soon();
+    try {
+      const info = await api.importBackup();
+      if (info) {
+        await reload();
+        toast(t("settings.data.imported", { info }));
+      }
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
 
   const soon = () => toast(t("toast.soon"));
   const usedPct = Math.min(100, (DEMO_CACHE_USED_MB / prefs.cacheMb) * 100);
@@ -92,8 +117,13 @@ export function Settings() {
         <h2>{t("settings.startup")}</h2>
         <label className="field">
           <span>{t("settings.startup.minimized")}</span>
-          <input type="checkbox" checked={prefs.startMinimized} onChange={(e) => { setPrefs({ startMinimized: e.target.checked }); soon(); }} />
+          <input type="checkbox" checked={prefs.startMinimized} onChange={(e) => setPrefs({ startMinimized: e.target.checked })} />
         </label>
+        <label className="field">
+          <span>{t("settings.tray")}</span>
+          <input type="checkbox" checked={prefs.closeToTray} onChange={(e) => setPrefs({ closeToTray: e.target.checked })} />
+        </label>
+        <p className="muted small">{t("settings.tray.help")}</p>
       </section>
 
       <section>
@@ -110,9 +140,12 @@ export function Settings() {
       <section>
         <h2>{t("settings.data")}</h2>
         <div className="field">
-          <button className="btn" onClick={soon}>{t("settings.data.export")}</button>
-          <button className="btn" onClick={soon}>{t("settings.data.import")}</button>
-          <span className="muted small">{t("settings.data.soon")}</span>
+          <button className="btn" onClick={() => void exportBackup()}>{t("settings.data.export")}</button>
+          <button className="btn" onClick={() => void importBackup()}>{t("settings.data.import")}</button>
+        </div>
+        <div className="field">
+          <span>{t("settings.data.folder")}</span>
+          <code className="muted small">{demo ? "—" : dataDir}</code>
         </div>
       </section>
 

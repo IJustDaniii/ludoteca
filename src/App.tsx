@@ -5,6 +5,7 @@ import { installUpdate } from "./updater";
 import { useRef, useState } from "react";
 import { Sidebar, StatusBar, TopBar } from "./components/Shell";
 import { Toasts } from "./components/bits";
+import { AddGameDialog, ScanDialog } from "./components/Dialogs";
 import { Home } from "./pages/Home";
 import { GamePage } from "./pages/Game";
 import { AchievementsPage, Collections, Favorites, Library, Recent } from "./pages/Lists";
@@ -13,7 +14,7 @@ import { Settings } from "./pages/Settings";
 
 function Shell() {
   const route = useRoute();
-  const { t } = useStore();
+  const { t, dialog } = useStore();
   const upd = useUpdaterState();
   const search = useRef<HTMLInputElement>(null);
   const [sideOpen, setSideOpen] = useState(false);
@@ -44,6 +45,8 @@ function Shell() {
           </main>
         </div>
         <StatusBar />
+        {dialog === "add" && <AddGameDialog />}
+        {dialog === "scan" && <ScanDialog />}
         <Toasts />
       </div>
     </UpdaterContext.Provider>

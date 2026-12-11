@@ -23,9 +23,8 @@ export function normalize(s: string): string {
 }
 
 export function achievementProgress(g: Game): { done: number; total: number; pct: number } {
-  const total = g.achievements.length;
-  let done = 0;
-  for (const a of g.achievements) if (a.unlockedAt) done++;
+  const total = g.achTotal;
+  const done = g.achDone;
   return { done, total, pct: total ? Math.round((done / total) * 100) : 0 };
 }
 
@@ -56,7 +55,7 @@ export function sortGames(games: Game[], sort: Sort): Game[] {
       case "playtime": value = g.minutes; break;
       case "last": value = g.lastPlayed ? Date.parse(g.lastPlayed) : -1; break;
       case "added": value = Date.parse(g.addedAt); break;
-      case "achievements": value = g.achievements.length ? achievementProgress(g).pct : -1; break;
+      case "achievements": value = g.achTotal ? achievementProgress(g).pct : -1; break;
     }
     return { g, value };
   });

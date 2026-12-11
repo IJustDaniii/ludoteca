@@ -163,9 +163,17 @@ function buildGame(spec: Spec, index: number, now: number): Game {
     args: "",
     workDir: "",
     achievementsSource: source,
+    achDone: done,
+    achTotal: achievements.length,
     achievements,
     sessions,
     collections,
+    cover: null,
+    banner: null,
+    logo: null,
+    steamAppid: null,
+    steamOwned: spec.platforms.includes("steam"),
+    epicApp: null,
   };
 }
 

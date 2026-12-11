@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { Game, Platform } from "../types";
 import { useStore } from "../store";
 import { Icon } from "./Icon";
@@ -15,14 +15,14 @@ export function PlatformBadge({ platform, label = false }: { platform: Platform;
 }
 
 export function Cover({ game, big = false }: { game: Game; big?: boolean }) {
-  // Hasta el hito 7 no hay portadas reales: se genera una por juego.
+  // Sin portada propia se genera una por juego (a partir de su nombre).
   const h = game.hue;
   return (
     <div
       className={`cover${big ? " cover-big" : ""}`}
       style={{ background: `linear-gradient(160deg, hsl(${h} 55% 40%), hsl(${(h + 50) % 360} 60% 16%))` }}
     >
-      <span className="cover-title">{game.title}</span>
+      {game.cover ? <img src={game.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span className="cover-title">{game.title}</span>}
     </div>
   );
 }
@@ -75,6 +75,51 @@ export function Toasts() {
           {x.message}
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Diálogo modal accesible: Esc cierra, el foco queda dentro y vuelve al elemento anterior al cerrarse. */
+export function Modal({ title, onClose, children, footer, wide = false }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    const first = ref.current?.querySelector<HTMLElement>("input, select, textarea, button:not(.icon-btn)");
+    first?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      } else if (e.key === "Tab" && ref.current) {
+        const f = [...ref.current.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), input:not(:disabled), select, textarea")];
+        if (!f.length) return;
+        const a = f[0];
+        const z = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === a) {
+          e.preventDefault();
+          z.focus();
+        } else if (!e.shiftKey && document.activeElement === z) {
+          e.preventDefault();
+          a.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      prev?.focus();
+    };
+  }, [onClose]);
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={ref} className={`modal${wide ? " wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="modal-head">
+          <h2>{title}</h2>
+          <button className="icon-btn" aria-label="Cerrar" onClick={onClose}><Icon name="x" size={16} /></button>
+        </div>
+        <div className="modal-body">{children}</div>
+        {footer && <div className="modal-foot">{footer}</div>}
+      </div>
     </div>
   );
 }

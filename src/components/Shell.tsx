@@ -44,7 +44,7 @@ function GameIcon({ game }: { game: Game }) {
 
 /** Barra lateral: buscador y secciones plegables con contador. La lista está virtualizada. */
 export function Sidebar({ route, search }: { route: Route; search: React.RefObject<HTMLInputElement | null> }) {
-  const { t, games, filters, setFilters, query, setQuery } = useStore();
+  const { t, games, filters, setFilters, query, setQuery, setDialog } = useStore();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
   const scroll = useRef<HTMLDivElement>(null);
 
@@ -136,6 +136,10 @@ export function Sidebar({ route, search }: { route: Route; search: React.RefObje
             );
           })}
         </div>
+      </div>
+      <div className="sidebar-foot">
+        <button className="btn" style={{ width: "100%", justifyContent: "flex-start" }} onClick={() => setDialog("add")}><Icon name="plus" size={14} /> {t("side.add")}</button>
+        <button className="btn" style={{ width: "100%", justifyContent: "flex-start", marginTop: 4 }} onClick={() => setDialog("scan")}><Icon name="search" size={14} /> {t("side.scan")}</button>
       </div>
     </nav>
   );

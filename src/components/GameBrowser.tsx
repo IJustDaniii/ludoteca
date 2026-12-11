@@ -12,7 +12,8 @@ const SORTS: SortKey[] = ["name", "playtime", "last", "added", "achievements"];
 const PLATFORMS: Platform[] = ["steam", "epic", "local"];
 
 export function DemoGate({ children }: { children: ReactNode }) {
-  const { demoState, setDemoState, t, toast } = useStore();
+  const { demoState: forced, setDemoState, t, games, loaded, setDialog } = useStore();
+  const demoState = !loaded ? "loading" : games.length === 0 && forced === "normal" ? "empty" : forced;
   if (demoState === "loading") {
     return (
       <div className="demo-gate">
@@ -29,8 +30,9 @@ export function DemoGate({ children }: { children: ReactNode }) {
         text={t("state.empty.text")}
         actions={
           <>
-            <button className="btn primary" onClick={() => toast(t("toast.soon"))}>{t("state.empty.add")}</button>
-            <button className="btn" onClick={() => toast(t("toast.soon"))}>{t("state.empty.connect")}</button>
+            <button className="btn primary" onClick={() => setDialog("add")}>{t("state.empty.add")}</button>
+            <button className="btn" onClick={() => setDialog("scan")}>{t("side.scan")}</button>
+            <a className="btn" href="#/settings">{t("state.empty.connect")}</a>
           </>
         }
       />

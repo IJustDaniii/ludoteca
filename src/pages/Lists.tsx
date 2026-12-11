@@ -5,7 +5,6 @@ import { achievementProgress } from "../lib/filter";
 import { formatPercent } from "../lib/format";
 import { GameBrowser } from "../components/GameBrowser";
 import { Cover, ProgressBar, StateView } from "../components/bits";
-import { COLLECTION_NAMES } from "../data/sample";
 
 export function Library() {
   const { t, games } = useStore();
@@ -27,7 +26,7 @@ export function Favorites() {
 export function Collections({ id }: { id?: string }) {
   const { t, games } = useStore();
   const collections = useMemo(
-    () => COLLECTION_NAMES.map((name) => ({ name, items: games.filter((g) => g.collections.includes(name)) })).filter((c) => c.items.length > 0),
+    () => [...new Set(games.flatMap((g) => g.collections))].sort((a, b) => a.localeCompare(b, "es")).map((name) => ({ name, items: games.filter((g) => g.collections.includes(name)) })).filter((c) => c.items.length > 0),
     [games],
   );
   if (id) {
@@ -66,13 +65,13 @@ export function Collections({ id }: { id?: string }) {
 export function AchievementsPage() {
   const { t, games, prefs } = useStore();
   const data = useMemo(() => {
-    const withAch = games.filter((g) => g.achievements.length > 0);
+    const withAch = games.filter((g) => g.achTotal > 0);
     const rarest = withAch
       .flatMap((g) => g.achievements.filter((a) => a.unlockedAt && a.rarity !== null).map((a) => ({ g, a })))
       .sort((x, y) => (x.a.rarity ?? 0) - (y.a.rarity ?? 0))
       .slice(0, 8);
     const done = withAch.reduce((s, g) => s + achievementProgress(g).done, 0);
-    const total = withAch.reduce((s, g) => s + g.achievements.length, 0);
+    const total = withAch.reduce((s, g) => s + g.achTotal, 0);
     const perfect = withAch.filter((g) => achievementProgress(g).pct === 100).length;
     const progress = [...withAch].sort((a, b) => achievementProgress(b).pct - achievementProgress(a).pct);
     return { withAch, rarest, done, total, perfect, progress };

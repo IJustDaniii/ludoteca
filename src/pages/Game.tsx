@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { api, type Detail } from "../api";
 import type { Game as GameT, Status } from "../types";
 import { gameHref, GAME_TABS, type GameTab } from "../router";
 import { useStore } from "../store";
@@ -13,8 +14,19 @@ import { EditTab } from "./EditTab";
 const STATUSES: Status[] = ["none", "playing", "completed", "pending", "dropped"];
 
 export function GamePage({ id, tab }: { id: string; tab: GameTab }) {
-  const { t, games, updateGame, prefs, toast } = useStore();
-  const game = games.find((g) => g.id === id);
+  const { t, games, updateGame, prefs, toast, launch, running, demo, detailVersion } = useStore();
+  const base = games.find((g) => g.id === id);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const exists = base !== undefined;
+
+  useEffect(() => {
+    if (demo || !exists) return;
+    let off = false;
+    api.detail(id).then((d) => { if (!off) setDetail(d); }).catch(() => undefined);
+    return () => { off = true; };
+  }, [id, demo, exists, detailVersion]);
+
+  const game = useMemo(() => (base && !demo && detail ? { ...base, achievements: detail.achievements, sessions: detail.sessions } : base), [base, detail, demo]);
   if (!game) {
     return (
       <StateView
@@ -26,19 +38,22 @@ export function GamePage({ id, tab }: { id: string; tab: GameTab }) {
   }
   const ap = achievementProgress(game);
   const h = game.hue;
+  const isRunning = running.has(game.id);
 
   return (
     <div className="game">
-      <div className="banner" style={{ background: `linear-gradient(120deg, hsl(${h} 60% 34%), hsl(${(h + 60) % 360} 65% 14%))` }}>
+      <div className="banner" style={{ background: game.banner ? undefined : `linear-gradient(120deg, hsl(${h} 60% 34%), hsl(${(h + 60) % 360} 65% 14%))`, backgroundImage: game.banner ? `url("${game.banner}")` : undefined }}>
         <a className="banner-back" href="#/library"><Icon name="back" size={16} /> {t("game.back")}</a>
-        <div className="banner-logo">{game.title}</div>
+        <div className="banner-logo">{game.logo ? <img src={game.logo} alt={game.title} /> : game.title}</div>
       </div>
 
       <div className="strip">
-        {game.installed ? (
-          <button className="btn play" onClick={() => toast(t("demo.action"))}><Icon name="play" size={18} fill /> {t("game.play")}</button>
+        {isRunning ? (
+          <button className="btn play" disabled title={t("game.runningnote")}><Icon name="play" size={18} fill /> {t("game.running")}</button>
+        ) : game.installed ? (
+          <button className="btn play" onClick={() => void launch(game.id)}><Icon name="play" size={18} fill /> {t("game.play")}</button>
         ) : (
-          <button className="btn play install" onClick={() => toast(t("demo.action"))}><Icon name="download" size={18} /> {t("game.install")}</button>
+          <button className="btn play install" onClick={() => toast(t("toast.soon"))}><Icon name="download" size={18} /> {t("game.install")}</button>
         )}
         <div className="stat"><span className="stat-label">{t("game.playtime")}</span><span className="stat-value">{formatPlaytime(game.minutes, prefs.lang)}</span></div>
         <div className="stat"><span className="stat-label">{t("game.lastsession")}</span><span className="stat-value">{game.lastPlayed ? formatRelative(game.lastPlayed, prefs.lang) : t("never")}</span></div>
@@ -60,11 +75,11 @@ export function GamePage({ id, tab }: { id: string; tab: GameTab }) {
           aria-pressed={game.favorite}
           title={t("game.favorite")}
           aria-label={t("game.favorite")}
-          onClick={() => updateGame(game.id, { favorite: !game.favorite })}
+          onClick={() => void updateGame(game.id, { favorite: !game.favorite })}
         >
           <Icon name="heart" size={20} fill={game.favorite} />
         </button>
-        <select aria-label={t("summary.status")} value={game.status} onChange={(e) => updateGame(game.id, { status: e.target.value as Status })}>
+        <select aria-label={t("summary.status")} value={game.status} onChange={(e) => void updateGame(game.id, { status: e.target.value as Status })}>
           {STATUSES.map((s) => <option key={s} value={s}>{t(`status.${s}`)}</option>)}
         </select>
       </div>

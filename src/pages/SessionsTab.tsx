@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { api } from "../api";
 import type { Game } from "../types";
 import { useStore } from "../store";
 import { formatDate, formatPlaytime } from "../lib/format";
@@ -8,9 +9,12 @@ import { StateView } from "../components/bits";
 const DAY = 86_400_000;
 
 export function SessionsTab({ game }: { game: Game }) {
-  const { t, prefs, updateGame } = useStore();
+  const { t, prefs, updateGame, demo, run } = useStore();
   const sessions = game.sessions;
-  const sum = sessions.reduce((s, x) => s + x.minutes, 0);
+  const sum = sessions.filter((x) => x.counted !== false).reduce((s, x) => s + x.minutes, 0);
+  const [day, setDay] = useState(() => new Date().toISOString().slice(0, 10));
+  const [mins, setMins] = useState(30);
+  const editableBase = demo || (game.platforms.includes("local") && !game.steamOwned);
   const initial = Math.max(0, game.minutes - sum);
 
   const days = useMemo(() => {
@@ -28,14 +32,33 @@ export function SessionsTab({ game }: { game: Game }) {
 
   const setMinutes = (index: number, minutes: number) => {
     const safe = Math.max(1, Math.round(minutes) || 1);
-    updateGame(game.id, (g) => ({
+    void updateGame(game.id, (g) => ({
       ...g,
       minutes: g.minutes - g.sessions[index].minutes + safe,
       sessions: g.sessions.map((s, i) => (i === index ? { ...s, minutes: safe } : s)),
     }));
   };
-  const remove = (index: number) =>
-    updateGame(game.id, (g) => ({ ...g, minutes: g.minutes - g.sessions[index].minutes, sessions: g.sessions.filter((_, i) => i !== index) }));
+  const remove = (index: number) => {
+    const s = sessions[index];
+    if (demo) {
+      void updateGame(game.id, (g) => ({ ...g, minutes: g.minutes - s.minutes, sessions: g.sessions.filter((_, i) => i !== index) }));
+    } else {
+      void run(() => api.deleteSession(game.id, s.start), true);
+    }
+  };
+  const addSession = () => {
+    const start = new Date(`${day}T12:00:00`).toISOString();
+    if (demo) {
+      void updateGame(game.id, (g) => ({ ...g, minutes: g.minutes + mins, sessions: [{ start, minutes: mins }, ...g.sessions] }));
+    } else {
+      void run(() => api.addSession(game.id, start, mins), true);
+    }
+  };
+  const setBase = (v: number) => {
+    const base = Math.max(0, v || 0);
+    if (demo) void updateGame(game.id, { minutes: sum + base });
+    else void run(() => api.setBaseMinutes(game.id, base), true);
+  };
 
   return (
     <div className="sessions">
@@ -55,16 +78,21 @@ export function SessionsTab({ game }: { game: Game }) {
         ))}
       </div>
 
-      <label className="inline initial">
-        {t("sessions.initial")}
-        <input
-          type="number"
-          min={0}
-          value={initial}
-          onChange={(e) => updateGame(game.id, { minutes: sum + Math.max(0, Number(e.target.value) || 0) })}
-        />
-      </label>
-      <p className="muted small">{t("sessions.initial.help")}</p>
+      {editableBase && (
+        <>
+          <label className="inline initial">
+            {t("sessions.initial")}
+            <input type="number" min={0} defaultValue={initial} key={initial} onBlur={(e) => { if (Number(e.target.value) !== initial) setBase(Number(e.target.value)); }} />
+          </label>
+          <p className="muted small">{t("sessions.initial.help")}</p>
+        </>
+      )}
+
+      <form className="manual-add" onSubmit={(e) => { e.preventDefault(); addSession(); }}>
+        <label className="inline">{t("sessions.add.date")}<input type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label>
+        <label className="inline">{t("sessions.add.minutes")}<input className="num-input" type="number" min={1} max={1440} value={mins} onChange={(e) => setMins(Number(e.target.value))} /></label>
+        <button className="btn" type="submit"><Icon name="plus" size={14} /> {t("sessions.add")}</button>
+      </form>
 
       <h2>{t("sessions.history")}</h2>
       {sessions.length === 0 ? (
@@ -76,15 +104,14 @@ export function SessionsTab({ game }: { game: Game }) {
               <tr key={s.start}>
                 <td>{new Date(s.start).toLocaleString(prefs.lang === "es" ? "es-ES" : "en-US", { dateStyle: "medium", timeStyle: "short" })}</td>
                 <td>
-                  <input
-                    className="num-input"
-                    type="number"
-                    min={1}
-                    value={s.minutes}
-                    aria-label={t("sessions.minutes")}
-                    onChange={(e) => setMinutes(i, Number(e.target.value))}
-                  />{" "}
-                  <span className="muted">{t("sessions.minutes")}</span>
+                  {demo ? (
+                    <>
+                      <input className="num-input" type="number" min={1} value={s.minutes} aria-label={t("sessions.minutes")} onChange={(e) => setMinutes(i, Number(e.target.value))} />{" "}
+                      <span className="muted">{t("sessions.minutes")}</span>
+                    </>
+                  ) : (
+                    <>{formatPlaytime(s.minutes, prefs.lang)}{s.counted === false && <span className="tag soft" style={{ marginLeft: 8 }}>{t("sessions.notcounted")}</span>}</>
+                  )}
                 </td>
                 <td className="right">
                   <button className="icon-btn" aria-label={t("sessions.delete")} title={t("sessions.delete")} onClick={() => remove(i)}><Icon name="trash" size={16} /></button>
