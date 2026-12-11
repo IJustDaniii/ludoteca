@@ -4,6 +4,17 @@ Formato: [Conventional Commits](https://www.conventionalcommits.org/es/) y [SemV
 
 <!-- next -->
 
+## 0.3.0 - 2026-12-11
+
+### Novedades
+- estadisticas reales, duplicados, colecciones, medicion y documentacion (hito 8)
+- portadas, cache LRU, SteamGridDB, IGDB y sincronizacion incremental (hito 7)
+- Epic con legendary aislado y desactivable (hito 6)
+- Steam (hito 5)
+- base de datos, juegos locales, escáner, rastreador y copias (hito 4)
+- rediseño con la estética del cliente de escritorio de Steam
+
+
 ## 0.2.0 - 2026-12-11
 
 ### Novedades
