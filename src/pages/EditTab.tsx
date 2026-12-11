@@ -3,6 +3,7 @@ import { api, errText } from "../api";
 import type { Game } from "../types";
 import { navigate } from "../router";
 import { useStore } from "../store";
+import { SteamMatchDialog } from "../components/SteamMatch";
 
 const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 type Kind = "cover" | "banner" | "logo";
@@ -27,6 +28,7 @@ export function EditTab({ game }: { game: Game }) {
   const [base, setBase] = useState(snapshot);
   const [f, setF] = useState(base);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [matching, setMatching] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
 
   const save = async () => {
@@ -73,6 +75,12 @@ export function EditTab({ game }: { game: Game }) {
     });
   };
 
+  const unlink = async () => {
+    await run(async () => {
+      await api.steamAssociate(game.id, null);
+    }, true);
+  };
+
   const remove = async () => {
     if (demo) return toast(t("demo.action"));
     const ok = await run(async () => {
@@ -83,6 +91,7 @@ export function EditTab({ game }: { game: Game }) {
   };
 
   return (
+    <>
     <form className="edit" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       {!local && <p className="note">{t("edit.override.note")}</p>}
       <div className="grid2">
@@ -109,6 +118,17 @@ export function EditTab({ game }: { game: Game }) {
           <div className="grid2">
             <label>{t("edit.args")}<input value={f.args} onChange={set("args")} /></label>
             <label>{t("edit.workdir")}<input value={f.workDir} onChange={set("workDir")} /></label>
+          </div>
+        </>
+      )}
+
+      {!game.steamOwned && (
+        <>
+          <h2>{t("steam.assoc")}</h2>
+          <div className="field">
+            <span className="muted">{game.steamAppid ? t("steam.assoc.is", { id: game.steamAppid }) : t("steam.assoc.none")}</span>
+            <button className="btn" type="button" onClick={() => (demo ? toast(t("demo.action")) : setMatching(true))}>{game.steamAppid ? t("steam.assoc.change") : t("steam.assoc.pick")}</button>
+            {game.steamAppid && <button className="btn link" type="button" onClick={() => void unlink()}>{t("steam.assoc.remove")}</button>}
           </div>
         </>
       )}
@@ -143,5 +163,7 @@ export function EditTab({ game }: { game: Game }) {
         )}
       </div>
     </form>
+    {matching && <SteamMatchDialog game={game} onClose={() => setMatching(false)} />}
+    </>
   );
 }

@@ -458,3 +458,14 @@ kbd { background: var(--surface-2); border-bottom: 2px solid var(--border-strong
   .brand span:last-child { display: none; }
   .demo-pill { display: none; }
 }
+
+/* Asociación con Steam */
+.stack { display: grid; gap: 10px; justify-items: start; }
+.mcand-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; max-height: 52vh; overflow: auto; }
+.mcand { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; padding: 6px 10px 6px 6px; background: var(--surface); border-radius: var(--radius); }
+.mcand img { width: 44px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 2px; background: var(--surface-2); }
+.mcand-text { display: grid; gap: 2px; min-width: 0; }
+.mcand-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steam-box { display: grid; gap: 10px; }
+.warn { padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--select); border-radius: var(--radius); font-size: 12.5px; }
+.ach-check + .ach-icon { margin-left: 0; }

@@ -39,7 +39,22 @@ export interface InboxItem {
   likely: boolean;
 }
 
-type Raw = Omit<Game, "achievements" | "sessions">;
+export interface SteamStatus {
+  hasKey: boolean;
+  steamId: string | null;
+  applistSize: number;
+  applistAt: string | null;
+  syncedAt: string | null;
+}
+
+export interface SteamCandidate {
+  appid: number;
+  name: string;
+  score: number;
+  cover: string;
+}
+
+type Raw =Omit<Game, "achievements" | "sessions">;
 
 export function errText(e: unknown): string {
   return typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e);
@@ -78,5 +93,20 @@ export const api = {
   setSetting: (key: string, value: string) => invoke<void>("set_setting", { key, value }),
   exportBackup: () => invoke<string | null>("export_backup"),
   importBackup: () => invoke<string | null>("import_backup"),
+  steamStatus: () => invoke<SteamStatus>("steam_status"),
+  steamSetKey: (key: string) => invoke<void>("steam_set_key", { key }),
+  steamClearKey: () => invoke<void>("steam_clear_key"),
+  steamLogin: () => invoke<string>("steam_login"),
+  steamLogout: () => invoke<void>("steam_logout"),
+  steamSync: () => invoke<{ added: number; updated: number; total: number }>("steam_sync"),
+  steamRefresh: (id: string, force = false) => invoke<{ details: boolean; achievements: boolean; requests: number }>("steam_refresh_game", { id, force }),
+  steamApplistSync: () => invoke<number>("steam_applist_sync"),
+  steamCandidates: (query: string) => invoke<SteamCandidate[]>("steam_candidates", { query }),
+  steamAssociate: (id: string, appid: number | null) => invoke<void>("steam_associate", { id, appid }),
+  steamAutoMatch: () => invoke<{ matched: number; unresolved: number }>("steam_auto_match"),
+  steamImageOptions: (id: string) => invoke<Record<string, string[]> | null>("steam_image_options", { id }),
+  steamScreenshots: (id: string) => invoke<string[]>("steam_screenshots", { id }),
+  installGame: (id: string) => invoke<void>("install_game", { id }),
+  onSyncProgress: (fn: (p: { task: string; done: number; total: number }) => void) => listen<{ task: string; done: number; total: number }>("sync-progress", (e) => fn(e.payload)),
   onGameState: (fn: (p: { id: string; running: boolean; minutes: number }) => void) => listen<{ id: string; running: boolean; minutes: number }>("game-state", (e) => fn(e.payload)),
 };

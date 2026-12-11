@@ -32,6 +32,8 @@ pub struct AppState {
     pub paths: Paths,
     /// Juegos en marcha: id → inicio (ISO).
     pub running: Mutex<HashMap<String, String>>,
+    /// Única salida a la red (ritmo por servidor y registro de peticiones).
+    pub net: crate::net::Net,
 }
 
 type Res<T> = Result<T, String>;

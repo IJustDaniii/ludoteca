@@ -15,9 +15,8 @@ function AchievementRow({ a, hue, manual, onToggle, onDelete }: { a: Achievement
   const hiddenLocked = a.hidden && locked;
   return (
     <li className={`ach${locked ? " locked" : ""}`}>
-      {manual ? (
-        <input type="checkbox" className="ach-check" checked={!locked} onChange={onToggle} aria-label={a.name} />
-      ) : (
+      {manual && <input type="checkbox" className="ach-check" checked={!locked} onChange={onToggle} aria-label={a.name} />}
+      {manual && !a.icon ? null : (
         <span className="ach-icon" style={{ background: `hsl(${(hue + (a.id.length * 17)) % 360} 45% 32%)` }}>
           {a.icon && !hiddenLocked ? <img src={a.icon} alt="" loading="lazy" /> : <Icon name={hiddenLocked ? "lock" : "trophy"} size={20} />}
         </span>
@@ -79,7 +78,10 @@ export function AchievementsTab({ game }: { game: Game }) {
     );
   }
 
-  const manual = game.achievementsSource === "manual" || creating;
+  // Lista de Steam de un juego que no está en la cuenta del usuario: se marca a mano, pero no se añade ni se borra.
+  const steamManual = game.achievementsSource === "steam" && !game.steamOwned && !demo;
+  const ownList = game.achievementsSource === "manual" || creating;
+  const manual = ownList || steamManual;
   const addManual = () => {
     const name = draft.trim();
     if (!name) return;
@@ -102,7 +104,7 @@ export function AchievementsTab({ game }: { game: Game }) {
       <section>
         <h2>{title} <span className="muted">({list.length})</span></h2>
         <ul className="ach-list">
-          {list.map((a) => <AchievementRow key={a.id} a={a} hue={game.hue} manual={manual} onToggle={() => toggle(a.id)} onDelete={() => remove(a.id)} />)}
+          {list.map((a) => <AchievementRow key={a.id} a={a} hue={game.hue} manual={manual} onToggle={() => toggle(a.id)} onDelete={ownList ? () => remove(a.id) : undefined} />)}
         </ul>
       </section>
     );
@@ -116,7 +118,7 @@ export function AchievementsTab({ game }: { game: Game }) {
           ))}
         </div>
         <span className="spacer" />
-        {!manual && (
+        {!ownList && (
           <label className="inline">
             {t("ach.sort")}
             <select value={sortBy} onChange={(e) => setSortBy(e.target.value as SortBy)}>
@@ -127,7 +129,8 @@ export function AchievementsTab({ game }: { game: Game }) {
           </label>
         )}
       </div>
-      {manual && (
+      {steamManual && <p className="warn">{t("ach.steam.manual")}</p>}
+      {ownList && (
         <form className="manual-add" onSubmit={(e) => { e.preventDefault(); addManual(); }}>
           <input value={draft} placeholder={t("ach.manual.placeholder")} onChange={(e) => setDraft(e.target.value)} />
           <button className="btn" type="submit"><Icon name="plus" size={16} /> {t("ach.manual.add")}</button>

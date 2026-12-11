@@ -100,6 +100,22 @@ const MIGRATIONS: &[&str] = &[
         found_at TEXT NOT NULL
     );
     "#,
+    // 2: Steam, catálogo local, registro de peticiones (hito 5)
+    r#"
+    -- Catálogo de Steam para emparejar juegos locales (se descarga con la clave del usuario).
+    CREATE TABLE steam_apps (appid INTEGER PRIMARY KEY, name TEXT NOT NULL, norm TEXT NOT NULL);
+    CREATE INDEX steam_apps_norm ON steam_apps(norm);
+    -- Rutas de imágenes (con hash) y detalles de la tienda por appid.
+    CREATE TABLE steam_assets (appid INTEGER PRIMARY KEY, json TEXT NOT NULL, fetched_at TEXT NOT NULL);
+    CREATE TABLE steam_details (appid INTEGER PRIMARY KEY, json TEXT NOT NULL, fetched_at TEXT NOT NULL);
+    -- Cuándo se bajaron por última vez los logros de cada juego (máx. cada 24 h).
+    CREATE TABLE ach_meta (game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE, fetched_at TEXT NOT NULL);
+    -- Una fila por petición de red: demuestra qué se descarga y cuándo.
+    CREATE TABLE request_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts TEXT NOT NULL, host TEXT NOT NULL, kind TEXT NOT NULL, status INTEGER NOT NULL, bytes INTEGER NOT NULL DEFAULT 0
+    );
+    "#,
 ];
 
 pub fn schema_version() -> i64 {

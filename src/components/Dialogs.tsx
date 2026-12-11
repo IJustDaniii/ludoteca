@@ -5,8 +5,22 @@ import { navigate } from "../router";
 import { Modal, StateView } from "./bits";
 import { Icon } from "./Icon";
 
+/** Intenta asociar con Steam los juegos locales nuevos. Nada se asocia sin confianza alta; sin catálogo o sin red no hace nada. */
+function useAutoMatch() {
+  const { t, toast, reload } = useStore();
+  return useCallback(() => {
+    void api.steamAutoMatch().then(async (r) => {
+      if (r.matched > 0) {
+        await reload();
+        toast(t("steam.auto", { n: r.matched }));
+      }
+    }).catch(() => undefined);
+  }, [t, toast, reload]);
+}
+
 /** Añadir un juego a mano: se elige el .exe y se corrige el título. */
 export function AddGameDialog() {
+  const autoMatch = useAutoMatch();
   const { t, setDialog, run, toast, demo } = useStore();
   const [exe, setExe] = useState("");
   const [title, setTitle] = useState("");
@@ -33,6 +47,7 @@ export function AddGameDialog() {
     const id = await run(() => api.addLocal(title, exe));
     setBusy(false);
     if (id) {
+      autoMatch();
       toast(t("add.done", { name: title.trim() }));
       close();
       navigate(`/game/${encodeURIComponent(id)}`);
@@ -75,6 +90,7 @@ interface Row extends InboxItem {
 
 /** Bandeja de revisión del escáner. */
 export function ScanDialog() {
+  const autoMatch = useAutoMatch();
   const { t, setDialog, run, toast, demo, prefs } = useStore();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -115,6 +131,7 @@ export function ScanDialog() {
   const importSel = async () => {
     const ids = await run(() => api.inboxImport(selected.map((r) => ({ id: r.id, title: r.title }))));
     if (ids) {
+      autoMatch();
       toast(t("scan.imported", { n: ids.length }));
       await load();
     }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, type Detail } from "../api";
+import { api, errText, type Detail } from "../api";
 import type { Game as GameT, Status } from "../types";
 import { gameHref, GAME_TABS, type GameTab } from "../router";
 import { useStore } from "../store";
@@ -25,6 +25,21 @@ export function GamePage({ id, tab }: { id: string; tab: GameTab }) {
     api.detail(id).then((d) => { if (!off) setDetail(d); }).catch(() => undefined);
     return () => { off = true; };
   }, [id, demo, exists, detailVersion]);
+
+  // Al abrir la ficha de un juego de Steam se pide solo lo caducado (detalles 30 días, logros 24 h).
+  // Con todo al día no sale ninguna petición. Sin conexión se queda lo guardado.
+  const appid = base?.steamAppid ?? null;
+  const { reload } = useStore();
+  useEffect(() => {
+    if (demo || !appid) return;
+    let off = false;
+    api.steamRefresh(id).then((r) => {
+      if (off || (!r.details && !r.achievements)) return;
+      void reload();
+      api.detail(id).then((d) => { if (!off) setDetail(d); }).catch(() => undefined);
+    }).catch(() => undefined);
+    return () => { off = true; };
+  }, [id, appid, demo, reload]);
 
   const game = useMemo(() => (base && !demo && detail ? { ...base, achievements: detail.achievements, sessions: detail.sessions } : base), [base, detail, demo]);
   if (!game) {
@@ -53,7 +68,7 @@ export function GamePage({ id, tab }: { id: string; tab: GameTab }) {
         ) : game.installed ? (
           <button className="btn play" onClick={() => void launch(game.id)}><Icon name="play" size={18} fill /> {t("game.play")}</button>
         ) : (
-          <button className="btn play install" onClick={() => toast(t("toast.soon"))}><Icon name="download" size={18} /> {t("game.install")}</button>
+          <button className="btn play install" onClick={() => (demo || !game.steamAppid ? toast(t("toast.soon")) : void api.installGame(game.id).then(() => toast(t("steam.install.opened"))).catch((e) => toast(errText(e))))}><Icon name="download" size={18} /> {t("game.install")}</button>
         )}
         <div className="stat"><span className="stat-label">{t("game.playtime")}</span><span className="stat-value">{formatPlaytime(game.minutes, prefs.lang)}</span></div>
         <div className="stat"><span className="stat-label">{t("game.lastsession")}</span><span className="stat-value">{game.lastPlayed ? formatRelative(game.lastPlayed, prefs.lang) : t("never")}</span></div>

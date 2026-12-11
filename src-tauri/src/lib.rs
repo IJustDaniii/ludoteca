@@ -1,12 +1,17 @@
 mod backup;
+mod cmd_steam;
 mod commands;
 mod db;
 mod epic;
 mod images;
 mod naming;
+mod net;
 mod scanner;
+mod secrets;
+mod steam;
 mod tracker;
 mod updates;
+mod vdf;
 
 use commands::{AppState, Paths};
 use std::collections::HashMap;
@@ -95,7 +100,8 @@ pub fn run() {
             // Solo las imágenes de la app se pueden servir al WebView.
             app.asset_protocol_scope().allow_directory(&paths.images, true)?;
             let conn = db::open(&paths.db, &paths.backups).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
-            app.manage(AppState { db: Mutex::new(conn), paths, running: Mutex::new(HashMap::new()) });
+            let net = net::Net::new(&paths.db)?;
+            app.manage(AppState { db: Mutex::new(conn), paths, running: Mutex::new(HashMap::new()), net });
             let handle = app.handle().clone();
             if setting(&handle, "closeToTray") || setting(&handle, "startMinimized") {
                 ensure_tray(&handle);
@@ -155,6 +161,20 @@ pub fn run() {
             commands::set_setting,
             commands::export_backup,
             commands::import_backup,
+            cmd_steam::steam_status,
+            cmd_steam::steam_set_key,
+            cmd_steam::steam_clear_key,
+            cmd_steam::steam_login,
+            cmd_steam::steam_logout,
+            cmd_steam::steam_sync,
+            cmd_steam::steam_refresh_game,
+            cmd_steam::steam_applist_sync,
+            cmd_steam::steam_candidates,
+            cmd_steam::steam_associate,
+            cmd_steam::steam_auto_match,
+            cmd_steam::steam_image_options,
+            cmd_steam::steam_screenshots,
+            cmd_steam::install_game,
         ])
         .build(tauri::generate_context!())
         .expect("error al construir la aplicación");
