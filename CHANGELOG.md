@@ -4,6 +4,15 @@ Formato: [Conventional Commits](https://www.conventionalcommits.org/es/) y [SemV
 
 <!-- next -->
 
+## 0.3.1 - 2026-12-11
+
+### Novedades
+- iconos pequenos, banner mas fiel y descarga de todas las imagenes
+
+### Rendimiento
+- perfil release con LTO thin para acortar la compilacion de las releases
+
+
 ## 0.3.0 - 2026-12-11
 
 ### Novedades
