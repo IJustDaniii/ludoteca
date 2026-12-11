@@ -1,14 +1,18 @@
 mod backup;
 mod cmd_epic;
+mod cmd_media;
 mod cmd_steam;
 mod commands;
 mod db;
 mod epic;
+mod igdb;
+mod imgcache;
 mod images;
 mod naming;
 mod net;
 mod scanner;
 mod secrets;
+mod sgdb;
 mod steam;
 mod tracker;
 mod updates;
@@ -100,9 +104,13 @@ pub fn run() {
             std::fs::create_dir_all(&paths.images)?;
             // Solo las imágenes de la app se pueden servir al WebView.
             app.asset_protocol_scope().allow_directory(&paths.images, true)?;
+            let cache = paths.data.join("imgcache");
+            std::fs::create_dir_all(&cache)?;
+            app.asset_protocol_scope().allow_directory(&cache, true)?;
             let conn = db::open(&paths.db, &paths.backups).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+            let _ = net::prune_log(&conn);
             let net = net::Net::new(&paths.db)?;
-            app.manage(AppState { db: Mutex::new(conn), paths, running: Mutex::new(HashMap::new()), net });
+            app.manage(AppState { db: Mutex::new(conn), paths, running: Mutex::new(HashMap::new()), net, igdb: Default::default(), failed_images: Default::default() });
             let handle = app.handle().clone();
             if setting(&handle, "closeToTray") || setting(&handle, "startMinimized") {
                 ensure_tray(&handle);
@@ -170,6 +178,21 @@ pub fn run() {
             cmd_epic::epic_logout,
             cmd_epic::epic_sync,
             cmd_epic::epic_refresh_game,
+            cmd_media::image_get,
+            cmd_media::image_cache_stats,
+            cmd_media::image_cache_clear,
+            cmd_media::image_cache_budget,
+            cmd_media::media_status,
+            cmd_media::sgdb_set_key,
+            cmd_media::sgdb_clear_key,
+            cmd_media::igdb_set,
+            cmd_media::igdb_clear,
+            cmd_media::image_options,
+            cmd_media::image_choose,
+            cmd_media::image_unchoose,
+            cmd_media::igdb_search,
+            cmd_media::sync_all,
+            cmd_media::net_log,
             cmd_steam::steam_status,
             cmd_steam::steam_set_key,
             cmd_steam::steam_clear_key,

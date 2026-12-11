@@ -46,6 +46,8 @@ pub struct GameDto {
     /// Tiene una fuente Steam (está en su cuenta).
     pub steam_owned: bool,
     pub epic_app: Option<String>,
+    /// Hay una imagen remota que bajar bajo demanda (tienda o elegida por el usuario).
+    pub remote: bool,
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -206,6 +208,15 @@ pub fn library(conn: &Connection) -> Res<Vec<GameDto>> {
                 && g.last_played.as_deref().is_none_or(|c| l.as_str() > c)
             {
                 g.last_played = Some(l);
+            }
+        }
+    }
+    {
+        let mut st = conn.prepare("SELECT game_id FROM sources WHERE platform='steam' UNION SELECT game_id FROM edits WHERE steam_appid IS NOT NULL UNION SELECT game_id FROM remote_images").map_err(e)?;
+        let ids: Vec<String> = st.query_map([], |r| r.get::<_, String>(0)).map_err(e)?.filter_map(Result::ok).collect();
+        for id in ids {
+            if let Some(&i) = by_id.get(&id) {
+                out[i].remote = true;
             }
         }
     }

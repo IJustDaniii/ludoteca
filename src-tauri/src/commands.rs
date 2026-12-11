@@ -34,6 +34,9 @@ pub struct AppState {
     pub running: Mutex<HashMap<String, String>>,
     /// Única salida a la red (ritmo por servidor y registro de peticiones).
     pub net: crate::net::Net,
+    pub igdb: crate::igdb::Igdb,
+    /// Imágenes que ya fallaron en esta sesión (no se reintentan).
+    pub failed_images: Mutex<std::collections::HashSet<String>>,
 }
 
 type Res<T> = Result<T, String>;

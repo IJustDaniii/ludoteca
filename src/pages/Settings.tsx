@@ -4,6 +4,8 @@ import { isTauri, useUpdater } from "../useUpdater";
 import { api, errText } from "../api";
 import { useStore, type DemoState } from "../store";
 import { EpicSettings } from "../components/EpicSettings";
+import { MediaSettings, NetLog } from "../components/MediaSettings";
+import { formatRelative } from "../lib/format";
 import { SteamSettings } from "../components/SteamSettings";
 
 const DEMO_CACHE_USED_MB = 212;
@@ -43,7 +45,50 @@ export function Settings() {
   };
 
   const soon = () => toast(t("toast.soon"));
-  const usedPct = Math.min(100, (DEMO_CACHE_USED_MB / prefs.cacheMb) * 100);
+  const [cache, setCache] = useState<{ files: number; bytes: number } | null>(null);
+  const [lastSync, setLastSync] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const refreshCache = () => api.cacheStats().then(setCache).catch(() => undefined);
+
+  useEffect(() => {
+    if (demo) return;
+    void refreshCache();
+    void api.getSettings().then((s) => setLastSync(s["last_sync_all"] ?? null)).catch(() => undefined);
+  }, [demo]);
+
+  // El presupuesto de la caché se aplica en el servidor poco después de soltar el control.
+  useEffect(() => {
+    if (demo) return;
+    const h = window.setTimeout(() => { void api.cacheBudget(prefs.cacheMb).then(refreshCache).catch(() => undefined); }, 500);
+    return () => window.clearTimeout(h);
+  }, [demo, prefs.cacheMb]);
+
+  const syncNow = async () => {
+    if (demo) return soon();
+    setSyncing(true);
+    try {
+      const r = await api.syncAll(true);
+      await reload();
+      const s = await api.getSettings();
+      setLastSync(s["last_sync_all"] ?? null);
+      toast(r.errors.length ? r.errors.join(" · ") : t("settings.sync.done"));
+    } catch (e) {
+      toast(errText(e));
+    }
+    setSyncing(false);
+  };
+  const clearCache = async () => {
+    if (demo) return toast(t("toast.cleared"));
+    try {
+      await api.cacheClear();
+      await refreshCache();
+      toast(t("toast.cleared"));
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
+  const usedMb = demo ? DEMO_CACHE_USED_MB : (cache?.bytes ?? 0) / (1024 * 1024);
+  const usedPct = Math.min(100, (usedMb / prefs.cacheMb) * 100);
 
   return (
     <div className="page settings">
@@ -92,13 +137,13 @@ export function Settings() {
         <h2>{t("settings.sync")}</h2>
         <div className="field">
           <span>{t("settings.sync.every")}</span>
-          <select value={prefs.syncHours} onChange={(e) => setPrefs({ syncHours: Number(e.target.value) })}>
+          <select value={prefs.syncHours} onChange={(e) => { const n = Number(e.target.value); setPrefs({ syncHours: n }); if (!demo) void api.setSetting("syncHours", String(n)).catch(() => undefined); }}>
             {[1, 3, 6, 12, 24].map((n) => <option key={n} value={n}>{t("settings.sync.hours", { n })}</option>)}
           </select>
         </div>
         <div className="field">
-          <button className="btn" onClick={soon}>{t("settings.sync.now")}</button>
-          <span className="muted">{t("settings.sync.never")}</span>
+          <button className="btn" disabled={syncing} onClick={() => void syncNow()}>{syncing ? t("steam.working") : t("settings.sync.now")}</button>
+          <span className="muted">{demo ? t("settings.sync.never") : lastSync ? t("steam.lastsync", { when: formatRelative(lastSync, prefs.lang) }) : t("settings.sync.never")}</span>
         </div>
       </section>
 
@@ -110,8 +155,8 @@ export function Settings() {
           <strong>{prefs.cacheMb} MB</strong>
         </div>
         <div className="progress"><div className="progress-fill" style={{ width: `${usedPct}%` }} /></div>
-        <p className="muted small">{t("settings.cache.usage", { used: DEMO_CACHE_USED_MB, budget: prefs.cacheMb })}</p>
-        <button className="btn" onClick={() => toast(t("toast.cleared"))}>{t("settings.cache.clear")}</button>
+        <p className="muted small">{t("settings.cache.usage", { used: Math.round(usedMb), budget: prefs.cacheMb })}</p>
+        <button className="btn" onClick={() => void clearCache()}>{t("settings.cache.clear")}</button>
         <p className="muted small">{t("settings.cache.note")}</p>
       </section>
 
@@ -139,7 +184,8 @@ export function Settings() {
           <SteamSettings />
         )}
         {demo ? null : <EpicSettings />}
-        {(["epic", "sgdb"] as const).filter((k) => demo || k !== "epic").map((k) => (
+        {demo ? null : <MediaSettings />}
+        {(demo ? (["epic", "sgdb"] as const) : []).map((k) => (
           <div key={k} className="field">
             <span>{t(`settings.accounts.${k}`)}</span>
             <button className="btn" onClick={soon}>{t("settings.accounts.connect")}</button>
@@ -147,6 +193,14 @@ export function Settings() {
           </div>
         ))}
       </section>
+
+      {!demo && (
+        <section>
+          <h2>{t("net.title")}</h2>
+          <p className="muted small">{t("net.help")}</p>
+          <NetLog />
+        </section>
+      )}
 
       <section>
         <h2>{t("settings.data")}</h2>

@@ -3,6 +3,7 @@ import { api, errText, type Detail } from "../api";
 import type { Game as GameT, Status } from "../types";
 import { gameHref, GAME_TABS, type GameTab } from "../router";
 import { useStore } from "../store";
+import { useRemoteImage } from "../lib/remoteImage";
 import { achievementProgress } from "../lib/filter";
 import { formatPlaytime, formatRelative } from "../lib/format";
 import { Icon } from "../components/Icon";
@@ -53,6 +54,10 @@ export function GamePage({ id, tab }: { id: string; tab: GameTab }) {
     return () => { off = true; };
   }, [id, epic, demo, reload]);
 
+  const needRemote = !!base && !base.banner && base.remote && !demo;
+  const remoteBanner = useRemoteImage(id, "banner", needRemote);
+  const remoteLogo = useRemoteImage(id, "logo", !!base && !base.logo && base.remote && !demo);
+
   const game = useMemo(() => (base && !demo && detail ? { ...base, achievements: detail.achievements, sessions: detail.sessions } : base), [base, detail, demo]);
   if (!game) {
     return (
@@ -63,15 +68,17 @@ export function GamePage({ id, tab }: { id: string; tab: GameTab }) {
       />
     );
   }
+  const bannerSrc = game.banner ?? remoteBanner;
+  const logoSrc = game.logo ?? remoteLogo;
   const ap = achievementProgress(game);
   const h = game.hue;
   const isRunning = running.has(game.id);
 
   return (
     <div className="game">
-      <div className="banner" style={{ background: game.banner ? undefined : `linear-gradient(120deg, hsl(${h} 60% 34%), hsl(${(h + 60) % 360} 65% 14%))`, backgroundImage: game.banner ? `url("${game.banner}")` : undefined }}>
+      <div className="banner" style={{ background: bannerSrc ? undefined : `linear-gradient(120deg, hsl(${h} 60% 34%), hsl(${(h + 60) % 360} 65% 14%))`, backgroundImage: bannerSrc ? `url("${bannerSrc}")` : undefined }}>
         <a className="banner-back" href="#/library"><Icon name="back" size={16} /> {t("game.back")}</a>
-        <div className="banner-logo">{game.logo ? <img src={game.logo} alt={game.title} /> : game.title}</div>
+        <div className="banner-logo">{logoSrc ? <img src={logoSrc} alt={game.title} /> : game.title}</div>
       </div>
 
       <div className="strip">

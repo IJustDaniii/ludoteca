@@ -2,8 +2,6 @@
 //! un registro de cada petición (tabla `request_log`). Sin telemetría: solo hablamos con las
 //! APIs que el usuario ha activado.
 
-#![allow(dead_code)] // get_bytes y el registro se usan al llegar la caché de imágenes (hito 7)
-
 use rusqlite::Connection;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -14,7 +12,11 @@ pub trait Http: Send + Sync {
     fn get(&self, url: &str, kind: &str, min_gap: Duration) -> Result<String, String>;
     /// GET de un binario (imágenes). Devuelve los bytes.
     fn get_bytes(&self, url: &str, kind: &str, min_gap: Duration, max_bytes: usize) -> Result<Vec<u8>, String>;
-    /// POST de un formulario (solo OpenID).
+    /// GET con cabeceras (SteamGridDB: Bearer). Las cabeceras nunca se registran.
+    fn get_with(&self, url: &str, kind: &str, min_gap: Duration, headers: &[(&str, &str)]) -> Result<String, String>;
+    /// POST de texto con cabeceras (IGDB). Las cabeceras nunca se registran.
+    fn post_text(&self, url: &str, kind: &str, min_gap: Duration, headers: &[(&str, &str)], body: &str) -> Result<String, String>;
+    /// POST de un formulario (OpenID y token de Twitch).
     fn post_form(&self, url: &str, kind: &str, form: &[(String, String)]) -> Result<String, String>;
 }
 
@@ -52,6 +54,25 @@ impl Net {
         };
         if !wait.is_zero() {
             std::thread::sleep(wait);
+        }
+    }
+
+    /// Lee la respuesta, la registra y convierte un estado no 2xx en error.
+    fn finish(&self, url: &str, kind: &str, r: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<String, String> {
+        match r {
+            Ok(mut r) => {
+                let status = r.status().as_u16() as i64;
+                let body = r.body_mut().read_to_string().map_err(|e| e.to_string());
+                self.record(url, kind, status, body.as_ref().map(|b| b.len()).unwrap_or(0));
+                if !(200..300).contains(&status) {
+                    return Err(format!("HTTP {status}"));
+                }
+                body
+            }
+            Err(e) => {
+                self.record(url, kind, 0, 0);
+                Err(format!("sin conexión o error de red: {e}"))
+            }
         }
     }
 
@@ -104,6 +125,24 @@ impl Http for Net {
         }
     }
 
+    fn get_with(&self, url: &str, kind: &str, min_gap: Duration, headers: &[(&str, &str)]) -> Result<String, String> {
+        self.pace(&host_of(url), min_gap);
+        let mut req = self.agent.get(url);
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        self.finish(url, kind, req.call())
+    }
+
+    fn post_text(&self, url: &str, kind: &str, min_gap: Duration, headers: &[(&str, &str)], body: &str) -> Result<String, String> {
+        self.pace(&host_of(url), min_gap);
+        let mut req = self.agent.post(url);
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        self.finish(url, kind, req.send(body))
+    }
+
     fn post_form(&self, url: &str, kind: &str, form: &[(String, String)]) -> Result<String, String> {
         let pairs: Vec<(&str, &str)> = form.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
         match self.agent.post(url).send_form(pairs) {
@@ -122,6 +161,7 @@ impl Http for Net {
 }
 
 /// Cuántas peticiones se hicieron desde `since` (ISO). Sirve para demostrar "cero descargas al abrir".
+#[cfg(test)]
 pub fn requests_since(conn: &Connection, since: &str) -> rusqlite::Result<i64> {
     conn.query_row("SELECT count(*) FROM request_log WHERE ts >= ?1", [since], |r| r.get(0))
 }
@@ -161,6 +201,13 @@ pub mod fake {
         }
         fn post_form(&self, url: &str, kind: &str, _form: &[(String, String)]) -> Result<String, String> {
             self.get(url, kind, Duration::ZERO)
+        }
+        fn get_with(&self, url: &str, kind: &str, gap: Duration, _h: &[(&str, &str)]) -> Result<String, String> {
+            self.get(url, kind, gap)
+        }
+        fn post_text(&self, url: &str, kind: &str, gap: Duration, _h: &[(&str, &str)], body: &str) -> Result<String, String> {
+            self.calls.lock().unwrap().push(format!("BODY {body}"));
+            self.get(url, kind, gap)
         }
     }
 }

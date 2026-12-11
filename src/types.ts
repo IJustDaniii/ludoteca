@@ -55,6 +55,8 @@ export interface Game {
   cover: string | null;
   banner: string | null;
   logo: string | null;
+  /** Hay una imagen remota que se baja bajo demanda. */
+  remote: boolean;
   steamAppid: number | null;
   steamOwned: boolean;
   epicApp: string | null;

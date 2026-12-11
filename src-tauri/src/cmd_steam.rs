@@ -103,10 +103,14 @@ fn progress(app: &AppHandle, task: &str, done: usize, total: usize) {
 /// Sincroniza la biblioteca: juegos y horas, instalados y metadatos de los juegos que lo necesiten.
 #[tauri::command(async)]
 pub fn steam_sync(app: AppHandle, s: State<'_, AppState>) -> Res<steam::SyncReport> {
+    steam_sync_inner(&app, &s)
+}
+
+pub fn steam_sync_inner(app: &AppHandle, s: &State<'_, AppState>) -> Res<steam::SyncReport> {
     let key = secrets::get(secrets::STEAM_KEY).ok_or("Falta la clave de la Web API de Steam (Ajustes → Steam).")?;
-    let mut c = conn(&s)?;
+    let mut c = conn(s)?;
     let sid = db::get_setting(&c, "steamId").ok_or("Conecta primero tu cuenta de Steam (Ajustes → Steam).")?;
-    progress(&app, "steam", 0, 1);
+    progress(app, "steam", 0, 1);
     let result = (|| -> Res<steam::SyncReport> {
         let owned = steam::owned_games(&s.net, &key, &sid)?;
         let installed = vdf::detect_installed();
@@ -117,14 +121,14 @@ pub fn steam_sync(app: AppHandle, s: State<'_, AppState>) -> Res<steam::SyncRepo
         let tags = if need.is_empty() { Default::default() } else { steam::tag_names(&s.net, &c, LANG) };
         let total = need.len();
         for (i, chunk) in need.chunks(100).enumerate() {
-            progress(&app, "steam", i * 100, total);
+            progress(app, "steam", i * 100, total);
             if let Ok(items) = steam::fetch_items(&s.net, chunk, LANG) {
                 steam::apply_items(&c, &items, &tags)?;
             }
         }
         Ok(rep)
     })();
-    progress(&app, "steam", 1, 1);
+    progress(app, "steam", 1, 1);
     result.map_err(clean)
 }
 

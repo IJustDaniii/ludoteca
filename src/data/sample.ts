@@ -171,6 +171,7 @@ function buildGame(spec: Spec, index: number, now: number): Game {
     cover: null,
     banner: null,
     logo: null,
+    remote: false,
     steamAppid: null,
     steamOwned: spec.platforms.includes("steam"),
     epicApp: null,

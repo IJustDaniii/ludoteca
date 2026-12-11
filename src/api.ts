@@ -55,6 +55,39 @@ export interface EpicStatus {
   syncedAt: string | null;
 }
 
+export interface ImageOptions {
+  store: string[];
+  grid: { url: string; thumb: string; width: number; height: number; author: string }[];
+  gridName: string | null;
+  current: string | null;
+}
+
+export interface IgdbSuggestion {
+  id: number;
+  name: string;
+  summary: string;
+  year: number;
+  developer: string;
+  publisher: string;
+  genres: string[];
+  cover: string | null;
+}
+
+export interface SyncAll {
+  steam: { added: number; updated: number; total: number } | null;
+  epic: { added: number; updated: number; total: number } | null;
+  errors: string[];
+  skipped: boolean;
+}
+
+export interface NetEntry {
+  ts: string;
+  host: string;
+  kind: string;
+  status: number;
+  bytes: number;
+}
+
 export interface SteamCandidate {
   appid: number;
   name: string;
@@ -123,6 +156,21 @@ export const api = {
   epicLogout: () => invoke<void>("epic_logout"),
   epicSync: () => invoke<{ added: number; updated: number; total: number }>("epic_sync"),
   epicRefresh: (id: string, force = false) => invoke<boolean>("epic_refresh_game", { id, force }),
+  imageGet: (id: string, kind: "cover" | "banner" | "logo") => invoke<string | null>("image_get", { id, kind }),
+  cacheStats: () => invoke<{ files: number; bytes: number; budgetMb: number }>("image_cache_stats"),
+  cacheClear: () => invoke<void>("image_cache_clear"),
+  cacheBudget: (mb: number) => invoke<void>("image_cache_budget", { mb }),
+  mediaStatus: () => invoke<{ sgdb: boolean; igdb: boolean }>("media_status"),
+  sgdbSetKey: (key: string) => invoke<void>("sgdb_set_key", { key }),
+  sgdbClearKey: () => invoke<void>("sgdb_clear_key"),
+  igdbSet: (clientId: string, secret: string) => invoke<void>("igdb_set", { clientId, secret }),
+  igdbClear: () => invoke<void>("igdb_clear"),
+  imageOptions: (id: string, kind: "cover" | "banner" | "logo") => invoke<ImageOptions>("image_options", { id, kind }),
+  imageChoose: (id: string, kind: "cover" | "banner" | "logo", url: string) => invoke<void>("image_choose", { id, kind, url }),
+  imageUnchoose: (id: string, kind: "cover" | "banner" | "logo") => invoke<void>("image_unchoose", { id, kind }),
+  igdbSearch: (query: string) => invoke<IgdbSuggestion[]>("igdb_search", { query }),
+  syncAll: (force: boolean) => invoke<SyncAll>("sync_all", { force }),
+  netLog: (limit = 50) => invoke<NetEntry[]>("net_log", { limit }),
   onSyncProgress: (fn: (p: { task: string; done: number; total: number }) => void) => listen<{ task: string; done: number; total: number }>("sync-progress", (e) => fn(e.payload)),
   onGameState: (fn: (p: { id: string; running: boolean; minutes: number }) => void) => listen<{ id: string; running: boolean; minutes: number }>("game-state", (e) => fn(e.payload)),
 };

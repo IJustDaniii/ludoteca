@@ -361,7 +361,7 @@ pub fn sync_library(conn: &mut Connection, games: &[EpicGame], installed: &[Epic
         .map_err(|e| e.to_string())?;
         for (kind, url) in [("cover", &g.cover), ("banner", &g.banner), ("logo", &g.logo)] {
             if let Some(u) = url {
-                tx.execute("INSERT INTO remote_images(game_id,kind,url) VALUES (?1,?2,?3) ON CONFLICT(game_id,kind) DO UPDATE SET url=excluded.url", params![game_id, kind, u]).map_err(|e| e.to_string())?;
+                tx.execute("INSERT INTO remote_images(game_id,kind,url) VALUES (?1,?2,?3) ON CONFLICT(game_id,kind) DO UPDATE SET url=excluded.url WHERE remote_images.source='sync'", params![game_id, kind, u]).map_err(|e| e.to_string())?;
             }
         }
     }

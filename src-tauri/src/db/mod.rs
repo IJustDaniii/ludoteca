@@ -123,6 +123,8 @@ const MIGRATIONS: &[&str] = &[
         game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
         kind TEXT NOT NULL CHECK (kind IN ('cover','banner','logo')),
         url TEXT NOT NULL,
+        -- 'sync': la puso una tienda al sincronizar; 'user': la eligió el usuario (la sincronización no la pisa).
+        source TEXT NOT NULL DEFAULT 'sync',
         PRIMARY KEY (game_id, kind)
     );
     -- Caché de imágenes ya reducidas (WebP). Las imágenes propias del usuario no pasan por aquí.

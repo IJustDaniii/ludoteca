@@ -18,7 +18,7 @@ function AchievementRow({ a, hue, manual, onToggle, onDelete }: { a: Achievement
       {manual && <input type="checkbox" className="ach-check" checked={!locked} onChange={onToggle} aria-label={a.name} />}
       {manual && !a.icon ? null : (
         <span className="ach-icon" style={{ background: `hsl(${(hue + (a.id.length * 17)) % 360} 45% 32%)` }}>
-          {a.icon && !hiddenLocked ? <img src={a.icon} alt="" loading="lazy" /> : <Icon name={hiddenLocked ? "lock" : "trophy"} size={20} />}
+          {a.icon && !hiddenLocked ? <img src={a.icon} alt="" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} /> : <Icon name={hiddenLocked ? "lock" : "trophy"} size={20} />}
         </span>
       )}
       <div className="ach-text">

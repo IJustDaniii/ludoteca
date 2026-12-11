@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { Game, Platform } from "../types";
 import { useStore } from "../store";
 import { Icon } from "./Icon";
+import { useRemoteImage } from "../lib/remoteImage";
 
 export function PlatformBadge({ platform, label = false }: { platform: Platform; label?: boolean }) {
   const { t } = useStore();
@@ -15,14 +16,17 @@ export function PlatformBadge({ platform, label = false }: { platform: Platform;
 }
 
 export function Cover({ game, big = false }: { game: Game; big?: boolean }) {
-  // Sin portada propia se genera una por juego (a partir de su nombre).
+  // Orden: imagen propia → imagen de la tienda (caché, bajada solo al verla) → portada generada.
+  const { demo } = useStore();
+  const remote = useRemoteImage(game.id, "cover", !game.cover && game.remote && !demo);
+  const src = game.cover ?? remote;
   const h = game.hue;
   return (
     <div
       className={`cover${big ? " cover-big" : ""}`}
       style={{ background: `linear-gradient(160deg, hsl(${h} 55% 40%), hsl(${(h + 50) % 360} 60% 16%))` }}
     >
-      {game.cover ? <img src={game.cover} alt="" loading="lazy" decoding="async" draggable={false} /> : <span className="cover-title">{game.title}</span>}
+      {src ? <img src={src} alt="" loading="lazy" decoding="async" draggable={false} /> : <span className="cover-title">{game.title}</span>}
     </div>
   );
 }

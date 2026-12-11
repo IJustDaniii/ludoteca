@@ -1,8 +1,6 @@
 //! Claves de API del usuario: solo en el Administrador de credenciales de Windows.
 //! Nunca se escriben en la base de datos, en el repositorio ni en los registros.
 
-#![allow(dead_code)] // SteamGridDB e IGDB llegan en el hito 7
-
 const SERVICE: &str = "Ludoteca";
 
 pub const STEAM_KEY: &str = "steam-api-key";

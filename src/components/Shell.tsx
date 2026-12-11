@@ -3,6 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Route } from "../router";
 import { gameHref, navigate } from "../router";
 import { useStore } from "../store";
+import { api, inTauri } from "../api";
 import { emptyFilters, normalize } from "../lib/filter";
 import type { Game, Platform } from "../types";
 import { Icon, type IconName } from "./Icon";
@@ -190,11 +191,20 @@ export function TopBar({ route, search, onMenu }: { route: Route; search: React.
 }
 
 export function StatusBar() {
-  const { t } = useStore();
+  const { t, demo } = useStore();
+  const [job, setJob] = useState<{ task: string; done: number; total: number } | null>(null);
+  useEffect(() => {
+    if (demo || !inTauri()) return;
+    let off: (() => void) | undefined;
+    void api.onSyncProgress((p) => setJob(p.task === "done" || (p.done >= p.total && p.total <= 1 && p.done > 0) ? null : p)).then((u) => { off = u; });
+    return () => off?.();
+  }, [demo]);
+  const label = job ? (job.task === "epic" ? t("status.job.epic") : job.task === "catalog" ? t("status.job.catalog") : t("status.job.steam")) : "";
   return (
     <footer className="statusbar" role="status">
-      <span className="dot" aria-hidden="true" />
-      <span>{t("status.idle")}</span>
+      <span className={job ? "dot busy" : "dot"} aria-hidden="true" />
+      <span>{job ? `${label}${job.total > 1 ? ` ${job.done}/${job.total}` : "…"}` : t("status.idle")}</span>
+      {job && job.total > 1 && <progress className="status-progress" max={job.total} value={job.done} aria-label={label} />}
       <span className="spacer" />
       <span>{t("status.downloads")}</span>
     </footer>

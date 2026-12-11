@@ -4,6 +4,7 @@ import type { Game } from "../types";
 import { navigate } from "../router";
 import { useStore } from "../store";
 import { SteamMatchDialog } from "../components/SteamMatch";
+import { IgdbDialog, ImagePickerDialog } from "../components/MediaDialogs";
 
 const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 type Kind = "cover" | "banner" | "logo";
@@ -29,6 +30,8 @@ export function EditTab({ game }: { game: Game }) {
   const [f, setF] = useState(base);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [matching, setMatching] = useState(false);
+  const [picking, setPicking] = useState<Kind | null>(null);
+  const [igdb, setIgdb] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
 
   const save = async () => {
@@ -102,6 +105,7 @@ export function EditTab({ game }: { game: Game }) {
         <label>{t("edit.genres")}<input value={f.genres} onChange={set("genres")} /></label>
         <label>{t("edit.tags")}<input value={f.tags} onChange={set("tags")} /></label>
       </div>
+      <p><button className="btn" type="button" onClick={() => (demo ? toast(t("demo.action")) : setIgdb(true))}>{t("igdb.open")}</button></p>
       <label>{t("edit.collections")}<input value={f.collections} onChange={set("collections")} /></label>
       <label>{t("edit.description")}<textarea rows={5} value={f.description} onChange={set("description")} /></label>
       <label>{t("edit.notes")}<textarea rows={3} value={f.notes} onChange={set("notes")} /></label>
@@ -141,6 +145,7 @@ export function EditTab({ game }: { game: Game }) {
             {game[k] ? <img src={game[k]} alt="" style={{ maxWidth: "100%", maxHeight: 110, borderRadius: 3 }} /> : <span className="muted small">—</span>}
             <span className="form-actions" style={{ margin: 0 }}>
               <button className="btn" type="button" onClick={() => void image(k, false)}>{t("edit.image.set")}</button>
+              <button className="btn" type="button" onClick={() => (demo ? toast(t("demo.action")) : setPicking(k))}>{t("pick.open")}</button>
               {game[k] && <button className="btn link" type="button" onClick={() => void image(k, true)}>{t("edit.image.clear")}</button>}
             </span>
           </div>
@@ -163,6 +168,8 @@ export function EditTab({ game }: { game: Game }) {
         )}
       </div>
     </form>
+    {picking && <ImagePickerDialog game={game} kind={picking} onClose={() => setPicking(null)} />}
+    {igdb && <IgdbDialog game={game} onClose={() => setIgdb(false)} />}
     {matching && <SteamMatchDialog game={game} onClose={() => setMatching(false)} />}
     </>
   );

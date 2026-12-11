@@ -2,7 +2,8 @@ import { StoreProvider, useStore } from "./store";
 import { useRoute } from "./router";
 import { UpdaterContext, useUpdaterState } from "./useUpdater";
 import { installUpdate } from "./updater";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { api, errText } from "./api";
 import { Sidebar, StatusBar, TopBar } from "./components/Shell";
 import { Toasts } from "./components/bits";
 import { AddGameDialog, ScanDialog } from "./components/Dialogs";
@@ -14,10 +15,22 @@ import { Settings } from "./pages/Settings";
 
 function Shell() {
   const route = useRoute();
-  const { t, dialog } = useStore();
+  const { t, dialog, loaded, demo, reload, toast } = useStore();
   const upd = useUpdaterState();
   const search = useRef<HTMLInputElement>(null);
   const [sideOpen, setSideOpen] = useState(false);
+  const synced = useRef(false);
+
+  // Al abrir: sincroniza solo si pasó el intervalo (6 h por defecto). Si no toca, no se hace ninguna petición.
+  useEffect(() => {
+    if (!loaded || demo || synced.current) return;
+    synced.current = true;
+    api.syncAll(false).then(async (r) => {
+      if (r.skipped) return;
+      await reload();
+      if (r.errors.length) toast(r.errors.join(" · "));
+    }).catch((e) => toast(errText(e)));
+  }, [loaded, demo, reload, toast]);
 
   return (
     <UpdaterContext.Provider value={upd}>
