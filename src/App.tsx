@@ -2,7 +2,8 @@ import { StoreProvider, useStore } from "./store";
 import { useRoute } from "./router";
 import { UpdaterContext, useUpdaterState } from "./useUpdater";
 import { installUpdate } from "./updater";
-import { Sidebar, TopBar } from "./components/Shell";
+import { useRef, useState } from "react";
+import { Sidebar, StatusBar, TopBar } from "./components/Shell";
 import { Toasts } from "./components/bits";
 import { Home } from "./pages/Home";
 import { GamePage } from "./pages/Game";
@@ -14,13 +15,15 @@ function Shell() {
   const route = useRoute();
   const { t } = useStore();
   const upd = useUpdaterState();
+  const search = useRef<HTMLInputElement>(null);
+  const [sideOpen, setSideOpen] = useState(false);
 
   return (
     <UpdaterContext.Provider value={upd}>
-      <div className="shell">
-        <Sidebar route={route} />
+      <div className={sideOpen ? "shell side-open" : "shell"} onClick={(e) => { if ((e.target as HTMLElement).closest(".sidebar a, .sidebar .side-row")) setSideOpen(false); }}>
+        <TopBar route={route} search={search} onMenu={() => setSideOpen((o) => !o)} />
+        <Sidebar route={route} search={search} />
         <div className="main">
-          <TopBar route={route} />
           {upd.info?.ready && (
             <div className="banner-update" role="status">
               <strong>{t("settings.updates.ready")}</strong>
@@ -40,6 +43,7 @@ function Shell() {
             {route.name === "game" && <GamePage id={route.id} tab={route.tab} />}
           </main>
         </div>
+        <StatusBar />
         <Toasts />
       </div>
     </UpdaterContext.Provider>

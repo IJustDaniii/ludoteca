@@ -217,6 +217,15 @@ export const es = {
   "settings.keys.open": "Abrir el juego",
   "settings.keys.back": "Volver desde una ficha",
   "toast.cleared": "Caché limpiada (demostración).",
+  "side.platforms": "Plataformas",
+  "side.favorites": "Favoritos",
+  "side.recent": "Recientes",
+  "side.all": "Todos los juegos",
+  "side.menu": "Menú",
+  "status.idle": "Todo al día",
+  "status.offline": "Sin conexión: se usan los datos guardados",
+  "status.syncing": "Sincronizando…",
+  "status.downloads": "Descargas: ninguna",
   "toast.soon": "Esto llega en un próximo hito.",
 } as const;
 

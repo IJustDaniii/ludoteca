@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Route } from "../router";
-import { navigate } from "../router";
+import { gameHref, navigate } from "../router";
 import { useStore } from "../store";
-import { emptyFilters } from "../lib/filter";
-import type { Platform } from "../types";
+import { emptyFilters, normalize } from "../lib/filter";
+import type { Game, Platform } from "../types";
 import { Icon, type IconName } from "./Icon";
 import { PlatformBadge } from "./bits";
 
@@ -17,55 +18,131 @@ const NAV: { key: "home" | "library" | "recent" | "favorites" | "collections" | 
   { key: "stats", icon: "chart", path: "/stats" },
 ];
 
-export function Sidebar({ route }: { route: Route }) {
-  const { t, games, filters, setFilters } = useStore();
-  const active = (name: string) => (route.name === name ? "nav-item active" : "nav-item");
-  const count = (p: Platform) => games.filter((g) => g.platforms.includes(p)).length;
+type SectionKey = "platforms" | "favorites" | "recent" | "all";
+type Item =
+  | { kind: "head"; key: SectionKey; label: string; count: number }
+  | { kind: "plat"; platform: Platform; count: number }
+  | { kind: "game"; game: Game; sec: SectionKey };
+
+const COLLAPSE_KEY = "ludoteca.sidebar";
+
+function loadCollapsed(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(COLLAPSE_KEY) ?? "{}") as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+function GameIcon({ game }: { game: Game }) {
+  return (
+    <span className="side-ico" style={{ background: `hsl(${game.hue} 45% 35%)` }} aria-hidden="true">
+      {game.title.charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+/** Barra lateral: buscador y secciones plegables con contador. La lista está virtualizada. */
+export function Sidebar({ route, search }: { route: Route; search: React.RefObject<HTMLInputElement | null> }) {
+  const { t, games, filters, setFilters, query, setQuery } = useStore();
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(loadCollapsed);
+  const scroll = useRef<HTMLDivElement>(null);
+
+  const toggle = (k: SectionKey) =>
+    setCollapsed((c) => {
+      const next = { ...c, [k]: !c[k] };
+      localStorage.setItem(COLLAPSE_KEY, JSON.stringify(next));
+      return next;
+    });
+
+  const items = useMemo<Item[]>(() => {
+    const q = normalize(query.trim());
+    const match = (g: Game) => !q || normalize(g.title).includes(q);
+    const out: Item[] = [];
+    const section = (key: SectionKey, label: string, list: Game[]) => {
+      out.push({ kind: "head", key, label, count: list.length });
+      if (!collapsed[key]) for (const game of list) out.push({ kind: "game", game, sec: key });
+    };
+    out.push({ kind: "head", key: "platforms", label: t("side.platforms"), count: 3 });
+    if (!collapsed.platforms) for (const p of ["steam", "epic", "local"] as Platform[]) out.push({ kind: "plat", platform: p, count: games.filter((g) => g.platforms.includes(p)).length });
+    const visible = games.filter(match);
+    section("favorites", t("side.favorites"), visible.filter((g) => g.favorite));
+    const recent = visible.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed!.localeCompare(a.lastPlayed!)).slice(0, 15);
+    section("recent", t("side.recent"), recent);
+    section("all", t("side.all"), [...visible].sort((a, b) => a.title.localeCompare(b.title, "es", { sensitivity: "base" })));
+    return out;
+  }, [games, query, collapsed, t]);
+
+  const v = useVirtualizer({ count: items.length, getScrollElement: () => scroll.current, estimateSize: () => 26, overscan: 12 });
   const goPlatform = (p: Platform) => {
     setFilters({ ...emptyFilters, platforms: [p] });
     navigate("/library");
   };
+  const current = route.name === "game" ? route.id : null;
+
   return (
     <nav className="sidebar" aria-label="Principal">
-      <div className="brand">
-        <span className="brand-mark" aria-hidden="true">L</span>
-        <span>{t("app.name")}</span>
+      <div className="sidebar-search">
+        <label className="search">
+          <Icon name="search" size={15} />
+          <input
+            ref={search}
+            type="search"
+            value={query}
+            placeholder={t("search.placeholder")}
+            aria-label={t("search.placeholder")}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (e.target.value && !["library", "recent", "favorites", "collections"].includes(route.name)) navigate("/library");
+            }}
+          />
+        </label>
       </div>
-      <ul>
-        {NAV.map((n) => (
-          <li key={n.key}>
-            <a className={active(n.key)} href={`#${n.path}`} aria-current={route.name === n.key ? "page" : undefined}>
-              <Icon name={n.icon} /> {t(`nav.${n.key}`)}
-            </a>
-          </li>
-        ))}
-      </ul>
-      <div className="nav-section">{t("nav.platforms")}</div>
-      <ul>
-        {(["steam", "epic", "local"] as Platform[]).map((p) => (
-          <li key={p}>
-            <button
-              className={`nav-item${route.name === "library" && filters.platforms.length === 1 && filters.platforms[0] === p ? " active" : ""}`}
-              onClick={() => goPlatform(p)}
-            >
-              <PlatformBadge platform={p} />
-              {t(`platform.${p}`)}
-              <span className="nav-count">{count(p)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <div className="spacer" />
-      <a className={active("settings")} href="#/settings" aria-current={route.name === "settings" ? "page" : undefined}>
-        <Icon name="gear" /> {t("nav.settings")}
-      </a>
+      <div className="side-list" ref={scroll}>
+        <div style={{ height: v.getTotalSize(), position: "relative" }}>
+          {v.getVirtualItems().map((vr) => {
+            const it = items[vr.index];
+            const style = { position: "absolute" as const, top: 0, left: 0, width: "100%", height: vr.size, transform: `translateY(${vr.start}px)` };
+            if (it.kind === "head") {
+              return (
+                <button key={it.key} style={style} className="side-head" aria-expanded={!collapsed[it.key]} onClick={() => toggle(it.key)}>
+                  <span className="chev" aria-hidden="true"><Icon name="forward" size={11} /></span>
+                  {it.label}
+                  <span className="nav-count">({it.count})</span>
+                </button>
+              );
+            }
+            if (it.kind === "plat") {
+              const on = route.name === "library" && filters.platforms.length === 1 && filters.platforms[0] === it.platform;
+              return (
+                <button key={`p-${it.platform}`} style={style} className={`side-row${on ? " active" : ""}`} onClick={() => goPlatform(it.platform)}>
+                  <PlatformBadge platform={it.platform} />
+                  <span className="nm">{t(`platform.${it.platform}`)}</span>
+                  <span className="nav-count">{it.count}</span>
+                </button>
+              );
+            }
+            return (
+              <a
+                key={`${it.sec}-${it.game.id}`}
+                style={style}
+                className={`side-row${current === it.game.id ? " active" : ""}${it.game.installed ? "" : " dim"}`}
+                href={`#${gameHref(it.game.id).slice(1)}`}
+                aria-current={current === it.game.id ? "page" : undefined}
+              >
+                <GameIcon game={it.game} />
+                <span className="nm">{it.game.title}</span>
+              </a>
+            );
+          })}
+        </div>
+      </div>
     </nav>
   );
 }
 
-export function TopBar({ route }: { route: Route }) {
-  const { t, query, setQuery } = useStore();
-  const input = useRef<HTMLInputElement>(null);
+export function TopBar({ route, search, onMenu }: { route: Route; search: React.RefObject<HTMLInputElement | null>; onMenu: () => void }) {
+  const { t } = useStore();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -73,35 +150,49 @@ export function TopBar({ route }: { route: Route }) {
       const typing = el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable;
       if ((e.key === "/" && !typing) || (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey))) {
         e.preventDefault();
-        input.current?.focus();
-        input.current?.select();
+        search.current?.focus();
+        search.current?.select();
       } else if (e.key === "Escape" && !typing && route.name === "game") {
         window.history.back();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [route.name]);
+  }, [route.name, search]);
+
+  const tab = (key: string, icon: IconName, path: string) => (
+    <a key={key} className={`toptab${route.name === key ? " active" : ""}`} href={`#${path}`} aria-current={route.name === key ? "page" : undefined}>
+      <Icon name={icon} size={14} /> {t(`nav.${key as "home"}`)}
+    </a>
+  );
 
   return (
     <header className="topbar">
-      <button className="icon-btn" aria-label={t("nav.back")} title={t("nav.back")} onClick={() => window.history.back()}><Icon name="back" /></button>
-      <button className="icon-btn" aria-label={t("nav.forward")} title={t("nav.forward")} onClick={() => window.history.forward()}><Icon name="forward" /></button>
-      <label className="search">
-        <Icon name="search" size={16} />
-        <input
-          ref={input}
-          type="search"
-          value={query}
-          placeholder={t("search.placeholder")}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            if (e.target.value && !["library", "recent", "favorites", "collections"].includes(route.name)) navigate("/library");
-          }}
-        />
-      </label>
+      <button className="icon-btn menu-toggle" aria-label={t("side.menu")} title={t("side.menu")} onClick={onMenu}><Icon name="list" size={16} /></button>
+      <button className="icon-btn" aria-label={t("nav.back")} title={t("nav.back")} onClick={() => window.history.back()}><Icon name="back" size={16} /></button>
+      <button className="icon-btn" aria-label={t("nav.forward")} title={t("nav.forward")} onClick={() => window.history.forward()}><Icon name="forward" size={16} /></button>
+      <div className="brand">
+        <span className="brand-mark" aria-hidden="true">L</span>
+        <span>{t("app.name")}</span>
+      </div>
+      <div className="toptabs">
+        {NAV.map((n) => tab(n.key, n.icon, n.path))}
+        {tab("settings", "gear", "/settings")}
+      </div>
       <span className="spacer" />
       <span className="demo-pill">{t("demo.pill")}</span>
     </header>
+  );
+}
+
+export function StatusBar() {
+  const { t } = useStore();
+  return (
+    <footer className="statusbar" role="status">
+      <span className="dot" aria-hidden="true" />
+      <span>{t("status.idle")}</span>
+      <span className="spacer" />
+      <span>{t("status.downloads")}</span>
+    </footer>
   );
 }
