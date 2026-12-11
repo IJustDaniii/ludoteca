@@ -4,6 +4,12 @@ Formato: [Conventional Commits](https://www.conventionalcommits.org/es/) y [SemV
 
 <!-- next -->
 
+## 0.2.0 - 2026-12-11
+
+### Novedades
+- interfaz completa con datos de ejemplo
+
+
 ## 0.1.1 - 2026-12-10
 
 ### Novedades
