@@ -369,3 +369,18 @@ pub fn import_backup(app: AppHandle, s: State<'_, AppState>) -> Res<Option<Strin
     let _ = std::fs::remove_dir_all(&work);
     Ok(Some(format!("{} imágenes propias restauradas", ex.images)))
 }
+
+#[tauri::command(async)]
+pub fn stats_activity(s: State<'_, AppState>) -> Res<db::stats::Activity> {
+    with_db(&s, |c| db::stats::activity(c, chrono::Utc::now()))
+}
+
+#[tauri::command(async)]
+pub fn collection_rename(s: State<'_, AppState>, old: String, new: String) -> Res<()> {
+    with_db(&s, |c| lib::rename_collection(c, &old, &new))
+}
+
+#[tauri::command(async)]
+pub fn collection_delete(s: State<'_, AppState>, name: String) -> Res<()> {
+    with_db(&s, |c| lib::delete_collection(c, &name))
+}

@@ -88,6 +88,12 @@ export interface NetEntry {
   bytes: number;
 }
 
+export interface Activity {
+  weeks: { key: string; minutes: number }[];
+  months: { key: string; minutes: number }[];
+  rarest: { gameId: string; gameTitle: string; name: string; rarity: number }[];
+}
+
 export interface SteamCandidate {
   appid: number;
   name: string;
@@ -171,6 +177,9 @@ export const api = {
   igdbSearch: (query: string) => invoke<IgdbSuggestion[]>("igdb_search", { query }),
   syncAll: (force: boolean) => invoke<SyncAll>("sync_all", { force }),
   netLog: (limit = 50) => invoke<NetEntry[]>("net_log", { limit }),
+  statsActivity: () => invoke<Activity>("stats_activity"),
+  collectionRename: (old: string, next: string) => invoke<void>("collection_rename", { old, new: next }),
+  collectionDelete: (name: string) => invoke<void>("collection_delete", { name }),
   onSyncProgress: (fn: (p: { task: string; done: number; total: number }) => void) => listen<{ task: string; done: number; total: number }>("sync-progress", (e) => fn(e.payload)),
   onGameState: (fn: (p: { id: string; running: boolean; minutes: number }) => void) => listen<{ id: string; running: boolean; minutes: number }>("game-state", (e) => fn(e.payload)),
 };

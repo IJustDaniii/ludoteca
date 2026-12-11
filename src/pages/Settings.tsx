@@ -4,6 +4,7 @@ import { isTauri, useUpdater } from "../useUpdater";
 import { api, errText } from "../api";
 import { useStore, type DemoState } from "../store";
 import { EpicSettings } from "../components/EpicSettings";
+import { DuplicatesDialog } from "../components/Duplicates";
 import { MediaSettings, NetLog } from "../components/MediaSettings";
 import { formatRelative } from "../lib/format";
 import { SteamSettings } from "../components/SteamSettings";
@@ -48,6 +49,7 @@ export function Settings() {
   const [cache, setCache] = useState<{ files: number; bytes: number } | null>(null);
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [dups, setDups] = useState(false);
   const refreshCache = () => api.cacheStats().then(setCache).catch(() => undefined);
 
   useEffect(() => {
@@ -204,6 +206,7 @@ export function Settings() {
 
       <section>
         <h2>{t("settings.data")}</h2>
+        {!demo && <div className="field"><button className="btn" onClick={() => setDups(true)}>{t("dups.open")}</button></div>}
         <div className="field">
           <button className="btn" onClick={() => void exportBackup()}>{t("settings.data.export")}</button>
           <button className="btn" onClick={() => void importBackup()}>{t("settings.data.import")}</button>
@@ -233,6 +236,7 @@ export function Settings() {
           <dt><kbd>Esc</kbd></dt><dd>{t("settings.keys.back")}</dd>
         </dl>
       </section>
+      {dups && <DuplicatesDialog onClose={() => setDups(false)} />}
     </div>
   );
 }

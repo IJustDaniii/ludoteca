@@ -355,6 +355,19 @@ export const es = {
   "igdb.none": "IGDB no encuentra nada con ese nombre.",
   "igdb.applied": "Datos aplicados a tus ediciones.",
   "igdb.nokey": "Primero guarda tu ID y secreto de IGDB en Ajustes.",
+  "stats.weeks": "Horas por semana (últimas 8)",
+  "stats.activity.note": "La actividad cuenta las sesiones que Ludoteca mide o que añades a mano. Steam y Epic solo dan el total.",
+  "stats.unplayed": "Sin jugar",
+  "dups.title": "Juegos duplicados",
+  "dups.open": "Buscar duplicados",
+  "dups.none": "No hay duplicados.",
+  "dups.merge": "Unir en uno",
+  "dups.merged": "Juegos unidos: horas, logros y colecciones se conservan.",
+  "dups.help": "Se unen las fuentes, sesiones, logros y colecciones en el primer juego. Tus ediciones mandan.",
+  "collections.rename": "Renombrar",
+  "collections.delete": "Eliminar colección",
+  "collections.delete.hint": "Los juegos no se borran.",
+  "collections.newname": "Nuevo nombre",
 } as const;
 
 export type Key = keyof typeof es;

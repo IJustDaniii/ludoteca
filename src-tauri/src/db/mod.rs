@@ -4,6 +4,8 @@ use rusqlite::Connection;
 use std::path::{Path, PathBuf};
 
 pub mod library;
+pub mod seed;
+pub mod stats;
 
 /// Cada elemento sube la versión del esquema en uno. Nunca se edita uno ya publicado:
 /// los cambios van en una migración nueva al final.

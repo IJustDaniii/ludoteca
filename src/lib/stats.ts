@@ -12,6 +12,8 @@ export interface LibraryStats {
   top: Game[];
   genres: { name: string; minutes: number }[];
   months: { label: string; minutes: number }[];
+  weeks: { label: string; minutes: number }[];
+  almost: Game[];
 }
 
 export function libraryStats(games: Game[], lang: Lang = "es", now = Date.now()): LibraryStats {
@@ -53,7 +55,24 @@ export function libraryStats(games: Game[], lang: Lang = "es", now = Date.now())
     }
   }
 
+  const weekFmt = new Intl.DateTimeFormat(lang === "es" ? "es-ES" : "en-US", { day: "numeric", month: "short" });
+  const dow = (nowDate.getDay() + 6) % 7;
+  const thisMonday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - dow);
+  const weeks = Array.from({ length: 8 }, (_, i) => {
+    const d = new Date(thisMonday.getFullYear(), thisMonday.getMonth(), thisMonday.getDate() - 7 * (7 - i));
+    return { start: d.getTime(), label: weekFmt.format(d), minutes: 0 };
+  });
+  for (const g of games) {
+    for (const s of g.sessions) {
+      const t = new Date(s.start).getTime();
+      const w = [...weeks].reverse().find((x) => t >= x.start);
+      if (w && t < w.start + 7 * 86400000) w.minutes += s.minutes;
+    }
+  }
+
   return {
+    weeks: weeks.map(({ label, minutes }) => ({ label, minutes })),
+    almost: games.filter((g) => { const ap = achievementProgress(g); return ap.total > 0 && ap.pct >= 75 && ap.pct < 100; }).sort((a, b) => achievementProgress(b).pct - achievementProgress(a).pct).slice(0, 8),
     owned: games.length,
     played,
     totalMinutes,

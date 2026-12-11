@@ -486,6 +486,23 @@ pub fn delete_manual_achievement(conn: &Connection, game_id: &str, ach_id: &str)
 
 // ----- Duplicados -----
 
+/// Renombra una colección (si ya existe otra con ese nombre, se unen).
+pub fn rename_collection(conn: &Connection, old: &str, new: &str) -> Res<()> {
+    let new = new.trim();
+    if new.is_empty() || new.len() > 80 {
+        return Err("El nombre de la colección no es válido".into());
+    }
+    conn.execute("UPDATE OR IGNORE game_collections SET name = ?1 WHERE name = ?2", params![new, old]).map_err(e)?;
+    conn.execute("DELETE FROM game_collections WHERE name = ?1", [old]).map_err(e)?;
+    Ok(())
+}
+
+/// Borra la colección (los juegos no se tocan).
+pub fn delete_collection(conn: &Connection, name: &str) -> Res<()> {
+    conn.execute("DELETE FROM game_collections WHERE name = ?1", [name]).map_err(e)?;
+    Ok(())
+}
+
 /// Grupos de juegos con el mismo título normalizado.
 pub fn find_duplicates(conn: &Connection) -> Res<Vec<Vec<String>>> {
     let mut groups: HashMap<String, Vec<String>> = HashMap::new();
@@ -619,6 +636,21 @@ mod tests {
         assert_eq!(g.developer, "Valve Corp.", "lo no editado sí se actualiza");
         assert_eq!(g.status, "completed");
         assert!(g.favorite);
+    }
+
+    #[test]
+    fn colecciones_se_renombran_se_unen_y_se_borran() {
+        let c = crate::db::memory();
+        let a = add_local(&c, "A", "C:\\a.exe").unwrap();
+        let b = add_local(&c, "B", "C:\\b.exe").unwrap();
+        save_edit(&c, &a, &serde_json::json!({"collections": ["Pendientes"]})).unwrap();
+        save_edit(&c, &b, &serde_json::json!({"collections": ["Pendientes", "Favs"]})).unwrap();
+        rename_collection(&c, "Pendientes", "Favs").unwrap();
+        let g = library(&c).unwrap();
+        assert!(g.iter().all(|x| x.collections == vec!["Favs".to_string()]));
+        delete_collection(&c, "Favs").unwrap();
+        assert!(library(&c).unwrap().iter().all(|x| x.collections.is_empty()));
+        assert!(rename_collection(&c, "x", "  ").is_err());
     }
 
     #[test]

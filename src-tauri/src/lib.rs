@@ -107,7 +107,11 @@ pub fn run() {
             let cache = paths.data.join("imgcache");
             std::fs::create_dir_all(&cache)?;
             app.asset_protocol_scope().allow_directory(&cache, true)?;
-            let conn = db::open(&paths.db, &paths.backups).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+            let mut conn = db::open(&paths.db, &paths.backups).map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+            // Solo para medir rendimiento con una carpeta de pruebas (LUDOTECA_DATA_DIR): nunca con los datos reales.
+            if let (Some(n), true) = (std::env::var("LUDOTECA_SEED").ok().and_then(|v| v.parse::<usize>().ok()), std::env::var_os("LUDOTECA_DATA_DIR").is_some()) {
+                let _ = db::seed::seed_demo(&mut conn, n);
+            }
             let _ = net::prune_log(&conn);
             let net = net::Net::new(&paths.db)?;
             app.manage(AppState { db: Mutex::new(conn), paths, running: Mutex::new(HashMap::new()), net, igdb: Default::default(), failed_images: Default::default() });
@@ -170,6 +174,9 @@ pub fn run() {
             commands::set_setting,
             commands::export_backup,
             commands::import_backup,
+            commands::stats_activity,
+            commands::collection_rename,
+            commands::collection_delete,
             cmd_epic::epic_status,
             cmd_epic::epic_set_enabled,
             cmd_epic::epic_install,

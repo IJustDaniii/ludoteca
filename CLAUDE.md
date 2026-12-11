@@ -29,5 +29,5 @@ App de escritorio (Windows 10/11) que unifica la biblioteca de juegos de Steam, 
 - Firma del updater: clave privada fuera del repo (`Documentos\Claves\Ludoteca`) y en secretos del repo.
 
 ## Hitos
-1 plan ✔ · 2 esqueleto+CI+release+updater · 3 interfaz con datos de ejemplo (aprobación del usuario) · 4 BD, locales, tracker · 5 Steam · 6 Epic · 7 portadas/caché/sync · 8 estadísticas, pulido, medición.
+1 plan ✔ · 2 esqueleto+CI+release+updater ✔ · 3 interfaz con datos de ejemplo ✔ · 4 BD, locales, tracker ✔ · 5 Steam ✔ · 6 Epic ✔ · 7 portadas/caché/sync ✔ · 8 estadísticas, pulido, medición ✔ (falta validar con cuentas reales y medir RAM/CPU nativa; ver README).
 Cada hito: tests en verde, commit, resumen, y release si toca.
