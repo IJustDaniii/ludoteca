@@ -308,6 +308,22 @@ export const es = {
   "steam.auto": "{n} juegos asociados con Steam automáticamente",
   "steam.install.opened": "Abriendo Steam para instalar…",
   "ach.steam.manual": "Este juego no está en tu cuenta de Steam: marca tú los logros que consigas. La lista, las descripciones y la rareza vienen de Steam.",
+  "epic.title": "Epic Games",
+  "epic.enable": "Activar integración con Epic",
+  "epic.warn": "Epic no ofrece una API pública para esto. Ludoteca usa la herramienta de código abierto legendary (GPL-3.0), que habla con servicios internos de Epic: pueden cambiar o dejar de funcionar sin aviso. Está aislada y puedes desactivarla cuando quieras. Inicias sesión en el navegador; Ludoteca nunca ve tu contraseña.",
+  "epic.nohours": "Epic no da el tiempo de juego: Ludoteca lo mide al lanzar los juegos desde aquí.",
+  "epic.install": "Descargar legendary {v}",
+  "epic.install.help": "Se descarga una vez desde GitHub y solo se usa si coincide con la huella SHA-256 esperada.",
+  "epic.installed": "legendary {v} instalado",
+  "epic.login.open": "1. Abrir el inicio de sesión de Epic",
+  "epic.login.paste": "2. Pega aquí el texto que te enseña Epic",
+  "epic.login.go": "Iniciar sesión",
+  "epic.login.help": "Tras iniciar sesión, Epic muestra una línea con authorizationCode. Copia todo el texto y pégalo aquí.",
+  "epic.loggedin": "Sesión de Epic iniciada (el token se guarda cifrado en tu equipo)",
+  "epic.logout": "Cerrar sesión",
+  "epic.sync": "Sincronizar biblioteca de Epic",
+  "epic.synced": "Epic: {added} juegos nuevos, {updated} actualizados.",
+  "epic.off": "Desactivada",
 } as const;
 
 export type Key = keyof typeof es;

@@ -116,6 +116,25 @@ const MIGRATIONS: &[&str] = &[
         ts TEXT NOT NULL, host TEXT NOT NULL, kind TEXT NOT NULL, status INTEGER NOT NULL, bytes INTEGER NOT NULL DEFAULT 0
     );
     "#,
+    // 3: imágenes remotas elegidas y caché con presupuesto (hitos 6 y 7)
+    r#"
+    -- URL de portada/fondo/logo que se muestra para un juego (la caché las baja bajo demanda).
+    CREATE TABLE remote_images (
+        game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('cover','banner','logo')),
+        url TEXT NOT NULL,
+        PRIMARY KEY (game_id, kind)
+    );
+    -- Caché de imágenes ya reducidas (WebP). Las imágenes propias del usuario no pasan por aquí.
+    CREATE TABLE image_cache (
+        url TEXT PRIMARY KEY,
+        file TEXT NOT NULL,
+        bytes INTEGER NOT NULL,
+        fetched_at TEXT NOT NULL,
+        last_used TEXT NOT NULL
+    );
+    CREATE INDEX image_cache_used ON image_cache(last_used);
+    "#,
 ];
 
 pub fn schema_version() -> i64 {

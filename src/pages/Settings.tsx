@@ -3,6 +3,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { isTauri, useUpdater } from "../useUpdater";
 import { api, errText } from "../api";
 import { useStore, type DemoState } from "../store";
+import { EpicSettings } from "../components/EpicSettings";
 import { SteamSettings } from "../components/SteamSettings";
 
 const DEMO_CACHE_USED_MB = 212;
@@ -137,7 +138,8 @@ export function Settings() {
         ) : (
           <SteamSettings />
         )}
-        {(["epic", "sgdb"] as const).map((k) => (
+        {demo ? null : <EpicSettings />}
+        {(["epic", "sgdb"] as const).filter((k) => demo || k !== "epic").map((k) => (
           <div key={k} className="field">
             <span>{t(`settings.accounts.${k}`)}</span>
             <button className="btn" onClick={soon}>{t("settings.accounts.connect")}</button>

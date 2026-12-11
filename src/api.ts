@@ -47,6 +47,14 @@ export interface SteamStatus {
   syncedAt: string | null;
 }
 
+export interface EpicStatus {
+  enabled: boolean;
+  installed: boolean;
+  loggedIn: boolean;
+  version: string;
+  syncedAt: string | null;
+}
+
 export interface SteamCandidate {
   appid: number;
   name: string;
@@ -107,6 +115,14 @@ export const api = {
   steamImageOptions: (id: string) => invoke<Record<string, string[]> | null>("steam_image_options", { id }),
   steamScreenshots: (id: string) => invoke<string[]>("steam_screenshots", { id }),
   installGame: (id: string) => invoke<void>("install_game", { id }),
+  epicStatus: () => invoke<EpicStatus>("epic_status"),
+  epicSetEnabled: (enabled: boolean) => invoke<void>("epic_set_enabled", { enabled }),
+  epicInstall: () => invoke<void>("epic_install"),
+  epicOpenLogin: () => invoke<void>("epic_open_login"),
+  epicLogin: (pasted: string) => invoke<void>("epic_login", { pasted }),
+  epicLogout: () => invoke<void>("epic_logout"),
+  epicSync: () => invoke<{ added: number; updated: number; total: number }>("epic_sync"),
+  epicRefresh: (id: string, force = false) => invoke<boolean>("epic_refresh_game", { id, force }),
   onSyncProgress: (fn: (p: { task: string; done: number; total: number }) => void) => listen<{ task: string; done: number; total: number }>("sync-progress", (e) => fn(e.payload)),
   onGameState: (fn: (p: { id: string; running: boolean; minutes: number }) => void) => listen<{ id: string; running: boolean; minutes: number }>("game-state", (e) => fn(e.payload)),
 };

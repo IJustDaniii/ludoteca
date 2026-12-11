@@ -41,6 +41,18 @@ export function GamePage({ id, tab }: { id: string; tab: GameTab }) {
     return () => { off = true; };
   }, [id, appid, demo, reload]);
 
+  const epic = base?.epicApp ?? null;
+  useEffect(() => {
+    if (demo || !epic) return;
+    let off = false;
+    api.epicRefresh(id).then((changed) => {
+      if (off || !changed) return;
+      void reload();
+      api.detail(id).then((d) => { if (!off) setDetail(d); }).catch(() => undefined);
+    }).catch(() => undefined);
+    return () => { off = true; };
+  }, [id, epic, demo, reload]);
+
   const game = useMemo(() => (base && !demo && detail ? { ...base, achievements: detail.achievements, sessions: detail.sessions } : base), [base, detail, demo]);
   if (!game) {
     return (
@@ -68,7 +80,7 @@ export function GamePage({ id, tab }: { id: string; tab: GameTab }) {
         ) : game.installed ? (
           <button className="btn play" onClick={() => void launch(game.id)}><Icon name="play" size={18} fill /> {t("game.play")}</button>
         ) : (
-          <button className="btn play install" onClick={() => (demo || !game.steamAppid ? toast(t("toast.soon")) : void api.installGame(game.id).then(() => toast(t("steam.install.opened"))).catch((e) => toast(errText(e))))}><Icon name="download" size={18} /> {t("game.install")}</button>
+          <button className="btn play install" onClick={() => (demo || (!game.steamAppid && !game.epicApp) ? toast(t("toast.soon")) : void api.installGame(game.id).then(() => toast(t("steam.install.opened"))).catch((e) => toast(errText(e))))}><Icon name="download" size={18} /> {t("game.install")}</button>
         )}
         <div className="stat"><span className="stat-label">{t("game.playtime")}</span><span className="stat-value">{formatPlaytime(game.minutes, prefs.lang)}</span></div>
         <div className="stat"><span className="stat-label">{t("game.lastsession")}</span><span className="stat-value">{game.lastPlayed ? formatRelative(game.lastPlayed, prefs.lang) : t("never")}</span></div>

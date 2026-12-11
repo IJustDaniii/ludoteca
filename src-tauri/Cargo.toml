@@ -21,6 +21,7 @@ image = { version = "0.25.10", default-features = false, features = ["jpeg", "pn
 keyring = { version = "3", features = ["windows-native"] }
 percent-encoding = "2.3.2"
 rusqlite = { version = "0.44.0", features = ["bundled", "backup"] }
+sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
@@ -29,7 +30,7 @@ tauri-plugin-updater = "2"
 tauri-plugin-window-state = "2"
 ureq = { version = "3", features = ["json"] }
 uuid = { version = "1.29.3", features = ["v4"] }
-windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_IO", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Com", "Win32_Storage_FileSystem", "Win32_System_Registry"] }
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_IO", "Win32_Security", "Win32_System_Diagnostics_ToolHelp", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_System_Com", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_Security_Cryptography"] }
 winreg = "0.56.0"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 

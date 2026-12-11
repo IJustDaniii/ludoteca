@@ -1,4 +1,5 @@
 mod backup;
+mod cmd_epic;
 mod cmd_steam;
 mod commands;
 mod db;
@@ -161,6 +162,14 @@ pub fn run() {
             commands::set_setting,
             commands::export_backup,
             commands::import_backup,
+            cmd_epic::epic_status,
+            cmd_epic::epic_set_enabled,
+            cmd_epic::epic_install,
+            cmd_epic::epic_open_login,
+            cmd_epic::epic_login,
+            cmd_epic::epic_logout,
+            cmd_epic::epic_sync,
+            cmd_epic::epic_refresh_game,
             cmd_steam::steam_status,
             cmd_steam::steam_set_key,
             cmd_steam::steam_clear_key,

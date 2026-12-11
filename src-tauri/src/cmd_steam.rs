@@ -213,6 +213,12 @@ pub fn steam_screenshots(s: State<'_, AppState>, id: String) -> Res<Vec<String>>
 #[tauri::command(async)]
 pub fn install_game(s: State<'_, AppState>, id: String) -> Res<()> {
     let c = conn(&s)?;
-    let appid = steam::appid_of(&c, &id).ok_or("Este juego no está asociado a Steam")?;
-    crate::commands::open_store_url(&format!("steam://install/{appid}"))
+    if let Some(appid) = steam::appid_of(&c, &id) {
+        return crate::commands::open_store_url(&format!("steam://install/{appid}"));
+    }
+    let epic: Option<String> = c.query_row("SELECT external_id FROM sources WHERE game_id=?1 AND platform='epic'", [&id], |r| r.get(0)).ok();
+    match epic {
+        Some(app) if crate::epic::valid_app_name(&app) => crate::commands::open_store_url(&format!("com.epicgames.launcher://apps/{app}?action=install")),
+        _ => Err("Este juego no está asociado a Steam ni a Epic".into()),
+    }
 }
