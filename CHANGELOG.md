@@ -4,6 +4,26 @@ Formato: [Conventional Commits](https://www.conventionalcommits.org/es/) y [SemV
 
 <!-- next -->
 
+## 0.4.0 - 2026-12-13
+
+### Novedades
+- **Añadir juego:** escribes el nombre, eliges cuál es y se importan su ficha, portada, banner, logo y lista de logros de Steam. Sirve también para identificar un juego que ya tenías.
+- **Juegos de fuera de Steam** (por ejemplo, GTA VI): ficha e imágenes de SteamGridDB (con tu clave) o de Wikipedia y Wikidata. Sin banner propio, la ficha lo compone con la portada.
+- El ejecutable se puede elegir al añadir el juego o después, desde su ficha.
+- **Tus imágenes:** cambia portada, banner y logo de cualquier juego desde su ficha, con un archivo de tu PC o una imagen de internet.
+- La primera vez descarga logros, amigos, iconos, portadas, banners y logos de toda la biblioteca, con pantalla de carga; lo que Steam ya tiene en tu PC se copia sin usar la red.
+- Interfaz de biblioteca, ficha y logros al estilo de Steam.
+
+### Correcciones
+- Fuera los botones que no funcionaban o que abrían el navegador (noticias, contenido descargable y enlaces).
+- Ya no aparece la barra de Windows duplicada sobre la barra de la app.
+- Iconos de juegos y logros que no se veían.
+- El selector de imágenes ya no se cierra con un error si SteamGridDB no responde.
+
+### A tener en cuenta
+- La base de datos se actualiza al abrir (antes se guarda una copia). Después no se puede abrir con una versión anterior de la app.
+
+
 ## 0.3.1 - 2026-12-11
 
 ### Novedades
