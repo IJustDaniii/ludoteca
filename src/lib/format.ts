@@ -30,3 +30,33 @@ export function formatPercent(n: number, lang: Lang = "es"): string {
 export function formatNumber(n: number, lang: Lang = "es"): string {
   return n.toLocaleString(loc(lang));
 }
+
+/** "408,8 horas", como en la ficha y en la ventana de logros. */
+export function formatHours(minutes: number, lang: Lang = "es", digits = 1): string {
+  if (minutes < 60) return `${Math.round(minutes)} ${lang === "es" ? "minutos" : "minutes"}`;
+  const h = (minutes / 60).toLocaleString(loc(lang), { maximumFractionDigits: digits });
+  return `${h} ${lang === "es" ? "horas" : "hours"}`;
+}
+
+const dayStart = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+const daysAgo = (t: number, now: number) => Math.round((dayStart(now) - dayStart(t)) / 86_400_000);
+const sameYear = (t: number, now: number) => new Date(t).getFullYear() === new Date(now).getFullYear();
+
+/** "Hoy", "Ayer" o "8 de diciembre". */
+export function formatDayLabel(t: number, lang: Lang = "es", now = Date.now()): string {
+  const d = daysAgo(t, now);
+  if (d === 0) return lang === "es" ? "Hoy" : "Today";
+  if (d === 1) return lang === "es" ? "Ayer" : "Yesterday";
+  return new Date(t).toLocaleDateString(loc(lang), { day: "numeric", month: "long", year: sameYear(t, now) ? undefined : "numeric" });
+}
+
+export function formatSession(iso: string, lang: Lang = "es", now = Date.now()): string {
+  const t = Date.parse(iso);
+  if (daysAgo(t, now) <= 1) return formatDayLabel(t, lang, now);
+  return new Date(t).toLocaleDateString(loc(lang), { day: "numeric", month: "short", year: sameYear(t, now) ? undefined : "numeric" });
+}
+
+/** "30 abr 2026, 18:04". */
+export function formatDateTime(iso: string, lang: Lang = "es"): string {
+  return `${formatDate(iso, lang)}, ${new Date(iso).toLocaleTimeString(loc(lang), { hour: "2-digit", minute: "2-digit" })}`;
+}

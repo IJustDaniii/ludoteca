@@ -1,10 +1,12 @@
 mod backup;
 mod cmd_epic;
+mod cmd_hub;
 mod cmd_media;
 mod cmd_steam;
 mod commands;
 mod db;
 mod epic;
+mod hub;
 mod igdb;
 mod imgcache;
 mod images;
@@ -177,6 +179,13 @@ pub fn run() {
             commands::stats_activity,
             commands::collection_rename,
             commands::collection_delete,
+            cmd_hub::game_events,
+            cmd_hub::game_friends,
+            cmd_hub::friend_counts,
+            cmd_hub::game_dlc,
+            cmd_hub::steam_profile,
+            cmd_hub::steam_local,
+            cmd_hub::open_link,
             cmd_epic::epic_status,
             cmd_epic::epic_set_enabled,
             cmd_epic::epic_install,

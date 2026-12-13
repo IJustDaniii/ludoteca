@@ -143,6 +143,10 @@ const MIGRATIONS: &[&str] = &[
     r#"
     CREATE TABLE game_icons (game_id TEXT PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE, url TEXT NOT NULL);
     "#,
+    // 5: caché de noticias, amigos, contenido adicional y perfil
+    r#"
+    CREATE TABLE hub_cache (key TEXT PRIMARY KEY, json TEXT NOT NULL, fetched_at TEXT NOT NULL);
+    "#,
 ];
 
 pub fn schema_version() -> i64 {

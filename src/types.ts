@@ -53,6 +53,8 @@ export interface Game {
   sessions: Session[];
   collections: string[];
   cover: string | null;
+  /** Iconito de la barra lateral ya resuelto (si no, se pide a la caché). */
+  icon?: string | null;
   banner: string | null;
   logo: string | null;
   /** Hay una imagen remota que se baja bajo demanda. */

@@ -7,11 +7,6 @@ import { formatPercent } from "../lib/format";
 import { GameBrowser } from "../components/GameBrowser";
 import { Cover, Modal, ProgressBar, StateView } from "../components/bits";
 
-export function Library() {
-  const { t, games } = useStore();
-  return <GameBrowser title={t("library.title")} base={games} />;
-}
-
 export function Recent() {
   const { t, games } = useStore();
   const base = useMemo(() => games.filter((g) => g.lastPlayed), [games]);

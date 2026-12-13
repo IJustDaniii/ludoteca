@@ -76,10 +76,10 @@ try {
   await send("Page.navigate", { url: `${BASE}?games=1000#/library` });
   await sleep(300);
   let ready = false;
-  for (let i = 0; i < 100 && !ready; i++) { ready = await evalJs(`document.querySelectorAll(".card, .grid a, [data-game]").length > 0 || document.querySelectorAll("a[href^='#/game/']").length > 0`); if (!ready) await sleep(50); }
+  for (let i = 0; i < 100 && !ready; i++) { ready = await evalJs(`document.querySelectorAll(".capsule").length > 0 || document.querySelectorAll("a[href^='#/game/']").length > 0`); if (!ready) await sleep(50); }
   const ms = Date.now() - t0;
   const m = await evalJs(`({ nodes: document.getElementsByTagName("*").length, heapMB: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576), links: document.querySelectorAll("a[href^='#/game/']").length })`);
-  const scrollMs = await evalJs(`(async () => { const el = document.querySelector(".content") ?? document.scrollingElement; const t = performance.now(); for (let i = 0; i < 40; i++) { el.scrollTop += 600; await new Promise(r => requestAnimationFrame(r)); } return Math.round(performance.now() - t); })()`);
+  const scrollMs = await evalJs(`(async () => { const el = document.querySelector(".lib-scroll") ?? document.querySelector(".content") ?? document.scrollingElement; const t = performance.now(); for (let i = 0; i < 40; i++) { el.scrollTop += 600; await new Promise(r => requestAnimationFrame(r)); } return Math.round(performance.now() - t); })()`);
   console.log(JSON.stringify({ bibliotecaMil: { primeraPintadaMs: ms, ...m, scroll40FotogramasMs: scrollMs } }));
 } finally {
   ws.close();

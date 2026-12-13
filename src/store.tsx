@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { generateLibrary } from "./data/sample";
 import { api, demoCount, errText, inTauri } from "./api";
+import { fixture } from "./lib/hub";
 import { es, type Key } from "./i18n/es";
 import { en } from "./i18n/en";
 import { defaultSort, emptyFilters, type Filters, type Sort } from "./lib/filter";
@@ -120,7 +121,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let off = false;
     void (async () => {
       if (demo) {
-        setGames(generateLibrary(demoCount() ?? undefined));
+        setGames(fixture()?.games ?? generateLibrary(demoCount() ?? undefined));
         setLoaded(true);
         return;
       }

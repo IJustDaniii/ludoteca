@@ -94,6 +94,46 @@ export interface Activity {
   rarest: { gameId: string; gameTitle: string; name: string; rarity: number }[];
 }
 
+export interface NewsEvent {
+  gid: string;
+  title: string;
+  summary: string;
+  kind: "broadcast" | "patch" | "update" | "news";
+  /** Segundos Unix. */
+  date: number;
+  image: string | null;
+  comments: number;
+  likes: number;
+  url: string;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  avatar: string;
+  state: "ingame" | "online" | "away" | "offline";
+  url: string;
+}
+
+export interface Friends {
+  recent: (Person & { minutes: number })[];
+  before: (Person & { minutes: number })[];
+}
+
+export interface Dlc {
+  appid: number;
+  name: string;
+  by: string;
+  image: string;
+  url: string;
+}
+
+export interface LocalSteam {
+  queued: number[];
+  cloud: number[];
+  downloaded: number;
+}
+
 export interface SteamCandidate {
   appid: number;
   name: string;
@@ -140,6 +180,13 @@ export const api = {
   setSetting: (key: string, value: string) => invoke<void>("set_setting", { key, value }),
   exportBackup: () => invoke<string | null>("export_backup"),
   importBackup: () => invoke<string | null>("import_backup"),
+  gameEvents: (id: string) => invoke<NewsEvent[]>("game_events", { id }),
+  gameFriends: (id: string) => invoke<Friends | null>("game_friends", { id }),
+  friendCounts: () => invoke<Record<string, number>>("friend_counts"),
+  gameDlc: (id: string) => invoke<Dlc[]>("game_dlc", { id }),
+  steamProfile: () => invoke<Person | null>("steam_profile"),
+  steamLocal: () => invoke<LocalSteam>("steam_local"),
+  openLink: (url: string) => invoke<void>("open_link", { url }),
   steamStatus: () => invoke<SteamStatus>("steam_status"),
   steamSetKey: (key: string) => invoke<void>("steam_set_key", { key }),
   steamClearKey: () => invoke<void>("steam_clear_key"),
