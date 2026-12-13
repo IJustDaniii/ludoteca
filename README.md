@@ -17,12 +17,13 @@ Las capturas usan los datos de ejemplo del modo demo (`?games=N`, solo en desarr
 ## Qué hace
 
 - **Un juego, varias fuentes.** Si tienes el mismo juego en Steam y como `.exe` local, se ve una sola vez. Puedes unir duplicados desde Ajustes.
-- **Juegos locales.** Añade un `.exe` a mano o busca en el PC (Descargas, carpetas de instalación, Menú Inicio y programas instalados). Nada se importa sin que lo revises.
-- **Asociación con Steam.** Cada juego local se empareja con su ficha de Steam (nombre normalizado y puntuado). Si la coincidencia es clara se asocia solo; si no, eliges entre candidatas con portada. Con la asociación llegan portada, fondo, logo, datos y la lista de logros.
+- **Añadir juego.** Escribe el nombre y elige cuál es: la app trae ficha, portada, banner, logo y lista de logros de Steam. Para juegos que no están en Steam usa SteamGridDB (con tu clave) o Wikipedia y Wikidata, que no dan logros. El `.exe` se puede elegir al momento o después.
+- **Juegos locales.** También puedes buscar en el PC (Descargas, carpetas de instalación, Menú Inicio y programas instalados). Nada se importa sin que lo revises.
+- **Tus imágenes.** Portada, banner y logo de cualquier juego se cambian desde su ficha, con un archivo de tu PC o una imagen de la tienda o SteamGridDB.
 - **Tiempo de juego.** Lo mide Ludoteca al lanzar un juego local (sin sondeo con la app inactiva) y lo suma a las horas de Steam sin contarlo dos veces.
 - **Steam.** Biblioteca y horas por la Web API con tu propia clave, instalados por los manifiestos de Steam, logros con rareza. Conexión por navegador (OpenID): nunca se pide tu contraseña.
 - **Epic (opcional).** Mediante la herramienta de código abierto [legendary](https://github.com/derrod/legendary) (GPL-3.0) 0.21.1, descargada con huella SHA-256 verificada. Aislada y desactivable.
-- **Portadas bajo demanda.** Solo se descargan las que se ven, en WebP ~300×450, con caché de 500 MB (configurable) y borrado de lo menos usado. Tus propias imágenes (máx. 1200 px) nunca cuentan para el límite ni se borran.
+- **Todo guardado desde el principio.** La primera vez descarga portadas, banners, logos, iconos y logros de tu biblioteca (con pantalla de carga); las imágenes que Steam ya tiene en tu PC se copian sin usar la red. En WebP, con caché de 500 MB (configurable) y borrado de lo menos usado. Tus propias imágenes (máx. 1200 px) nunca cuentan para el límite ni se borran.
 - **SteamGridDB e IGDB (opcionales).** Portadas alternativas y datos de respaldo, siempre con tu confirmación.
 - **Estadísticas.** Horas por plataforma, género, semana y mes; juegos sin jugar; logros más raros y casi completados.
 - **Copias.** Exporta e importa datos e imágenes propias.

@@ -94,19 +94,6 @@ export interface Activity {
   rarest: { gameId: string; gameTitle: string; name: string; rarity: number }[];
 }
 
-export interface NewsEvent {
-  gid: string;
-  title: string;
-  summary: string;
-  kind: "broadcast" | "patch" | "update" | "news";
-  /** Segundos Unix. */
-  date: number;
-  image: string | null;
-  comments: number;
-  likes: number;
-  url: string;
-}
-
 export interface Person {
   id: string;
   name: string;
@@ -120,25 +107,48 @@ export interface Friends {
   before: (Person & { minutes: number })[];
 }
 
-export interface Dlc {
-  appid: number;
+export interface CatalogHit {
+  source: "steam" | "sgdb" | "wiki";
+  id: number;
   name: string;
-  by: string;
-  image: string;
-  url: string;
+  thumb: string | null;
+  year: number;
+}
+
+export interface CatalogInfo {
+  title: string;
+  description: string;
+  developer: string;
+  publisher: string;
+  year: number;
+  genres: string[];
+  cover: string | null;
+  banner: string | null;
+  logo: string | null;
+  icon: string | null;
+  steamAppid: number | null;
+  achievements: number;
+  existing: string | null;
+}
+
+export interface SyncProgress {
+  task: string;
+  phase?: "library" | "achievements" | "friends" | "images";
+  done: number;
+  total: number;
+}
+
+export interface PreloadReport {
+  achievements: number;
+  images: number;
+  failed: number;
+  errors: string[];
 }
 
 export interface LocalSteam {
   queued: number[];
   cloud: number[];
   downloaded: number;
-}
-
-export interface SteamCandidate {
-  appid: number;
-  name: string;
-  score: number;
-  cover: string;
 }
 
 type Raw =Omit<Game, "achievements" | "sessions">;
@@ -154,8 +164,16 @@ export const api = {
     const url = (n: string | null) => (n ? convertFileSrc(`${imagesDir}\\${n}`) : null);
     return raw.map((g) => ({ ...g, cover: url(g.cover), banner: url(g.banner), logo: url(g.logo), achievements: [], sessions: [] }));
   },
-  detail: (id: string) => invoke<Detail>("game_detail", { id }),
-  addLocal: (title: string, exePath: string) => invoke<string>("add_local_game", { title, exePath }),
+  async detail(id: string): Promise<Detail> {
+    const d = await invoke<Detail>("game_detail", { id });
+    // Los iconos precargados llegan como ruta de disco; los que faltan, como URL de Steam.
+    const src = (p?: string | null) => (p && !p.startsWith("https://") ? convertFileSrc(p) : p);
+    return { ...d, achievements: d.achievements.map((a) => ({ ...a, icon: src(a.icon), iconGray: src(a.iconGray) })) };
+  },
+  catalogSearch: (query: string) => invoke<CatalogHit[]>("catalog_search", { query }),
+  catalogInfo: (hit: CatalogHit) => invoke<CatalogInfo>("catalog_info", { hit }),
+  catalogAdd: (info: CatalogInfo, exePath: string | null, target: string | null) => invoke<string>("catalog_add", { info, exePath, target }),
+  onCatalogProgress: (fn: (step: string) => void) => listen<string>("catalog-progress", (e) => fn(e.payload)),
   deleteGame: (id: string) => invoke<void>("delete_game", { id }),
   saveEdit: (id: string, patch: Record<string, unknown>) => invoke<void>("save_edit", { id, patch }),
   pickExe: () => invoke<string | null>("pick_exe"),
@@ -180,13 +198,10 @@ export const api = {
   setSetting: (key: string, value: string) => invoke<void>("set_setting", { key, value }),
   exportBackup: () => invoke<string | null>("export_backup"),
   importBackup: () => invoke<string | null>("import_backup"),
-  gameEvents: (id: string) => invoke<NewsEvent[]>("game_events", { id }),
   gameFriends: (id: string) => invoke<Friends | null>("game_friends", { id }),
   friendCounts: () => invoke<Record<string, number>>("friend_counts"),
-  gameDlc: (id: string) => invoke<Dlc[]>("game_dlc", { id }),
   steamProfile: () => invoke<Person | null>("steam_profile"),
   steamLocal: () => invoke<LocalSteam>("steam_local"),
-  openLink: (url: string) => invoke<void>("open_link", { url }),
   steamStatus: () => invoke<SteamStatus>("steam_status"),
   steamSetKey: (key: string) => invoke<void>("steam_set_key", { key }),
   steamClearKey: () => invoke<void>("steam_clear_key"),
@@ -195,7 +210,6 @@ export const api = {
   steamSync: () => invoke<{ added: number; updated: number; total: number }>("steam_sync"),
   steamRefresh: (id: string, force = false) => invoke<{ details: boolean; achievements: boolean; requests: number }>("steam_refresh_game", { id, force }),
   steamApplistSync: () => invoke<number>("steam_applist_sync"),
-  steamCandidates: (query: string) => invoke<SteamCandidate[]>("steam_candidates", { query }),
   steamAssociate: (id: string, appid: number | null) => invoke<void>("steam_associate", { id, appid }),
   steamAutoMatch: () => invoke<{ matched: number; unresolved: number }>("steam_auto_match"),
   steamImageOptions: (id: string) => invoke<Record<string, string[]> | null>("steam_image_options", { id }),
@@ -210,7 +224,8 @@ export const api = {
   epicSync: () => invoke<{ added: number; updated: number; total: number }>("epic_sync"),
   epicRefresh: (id: string, force = false) => invoke<boolean>("epic_refresh_game", { id, force }),
   imageGet: (id: string, kind: "cover" | "banner" | "logo" | "icon") => invoke<string | null>("image_get", { id, kind }),
-  imagesPrefetch: () => invoke<{ done: number; total: number; failed: number }>("images_prefetch"),
+  preloadStatus: () => invoke<boolean>("preload_status"),
+  preload: () => invoke<PreloadReport | null>("preload"),
   cacheStats: () => invoke<{ files: number; bytes: number; budgetMb: number }>("image_cache_stats"),
   cacheClear: () => invoke<void>("image_cache_clear"),
   cacheBudget: (mb: number) => invoke<void>("image_cache_budget", { mb }),
@@ -228,6 +243,6 @@ export const api = {
   statsActivity: () => invoke<Activity>("stats_activity"),
   collectionRename: (old: string, next: string) => invoke<void>("collection_rename", { old, new: next }),
   collectionDelete: (name: string) => invoke<void>("collection_delete", { name }),
-  onSyncProgress: (fn: (p: { task: string; done: number; total: number }) => void) => listen<{ task: string; done: number; total: number }>("sync-progress", (e) => fn(e.payload)),
+  onSyncProgress: (fn: (p: SyncProgress) => void) => listen<SyncProgress>("sync-progress", (e) => fn(e.payload)),
   onGameState: (fn: (p: { id: string; running: boolean; minutes: number }) => void) => listen<{ id: string; running: boolean; minutes: number }>("game-state", (e) => fn(e.payload)),
 };

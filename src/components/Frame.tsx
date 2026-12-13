@@ -4,9 +4,9 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Route } from "../router";
 import { gameHref, navigate } from "../router";
 import { useStore } from "../store";
-import { api, inTauri } from "../api";
+import { api, inTauri, type SyncProgress } from "../api";
 import { useRemoteImage } from "../lib/remoteImage";
-import { openLink, useLocalSteam, useProfile } from "../lib/hub";
+import { useLocalSteam, useProfile } from "../lib/hub";
 import { emptyFilters, filterGames } from "../lib/filter";
 import { useUpdater } from "../useUpdater";
 import { installUpdate } from "../updater";
@@ -14,19 +14,10 @@ import type { Game, Platform, Status } from "../types";
 import { Menu, type MenuItem } from "./Menu";
 import { G16 } from "./glyphs";
 
-const STORE = "https://store.steampowered.com/";
-
-/** Abrir enlaces de Steam desde el marco, avisando si falla. */
-function useOpen() {
-  const { toast } = useStore();
-  return (url: string) => openLink(url, (e) => toast(String(e)));
-}
-
 const win = (fn: "minimize" | "toggleMaximize" | "close") => { if (inTauri()) void getCurrentWindow()[fn](); };
 
 export function TitleBar({ route }: { route: Route }) {
   const { t, setDialog } = useStore();
-  const open = useOpen();
   const profile = useProfile();
   const upd = useUpdater();
   const [max, setMax] = useState(true);
@@ -62,17 +53,6 @@ export function TitleBar({ route }: { route: Route }) {
       { label: t("nav.achievements"), onClick: go("/achievements") },
       { label: t("nav.stats"), onClick: go("/stats") },
     ]],
-    [t("menu.friends"), [{ label: t("menu.friends.list"), onClick: () => open("steam://open/friends") }]],
-    [t("menu.products"), [
-      { label: t("side.add"), onClick: () => setDialog("add") },
-      { label: t("side.scan"), onClick: () => setDialog("scan") },
-      { label: t("menu.activate"), onClick: () => open(`${STORE}account/registerkey`) },
-    ]],
-    [t("menu.help"), [
-      { label: t("menu.support"), onClick: () => open("https://help.steampowered.com/") },
-      { label: t("menu.project"), onClick: () => open("https://github.com/IJustDaniii/ludoteca") },
-      { label: t("menu.updates"), onClick: go("/settings") },
-    ]],
   ];
 
   const notices: MenuItem[] = [];
@@ -97,19 +77,15 @@ export function TitleBar({ route }: { route: Route }) {
       <div className="navbar">
         <button className="arrow" aria-label={t("nav.back")} title={t("nav.back")} onClick={() => window.history.back()}><G16 name="left" size={13} /></button>
         <button className="arrow fwd" aria-label={t("nav.forward")} title={t("nav.forward")} onClick={() => window.history.forward()}><G16 name="right" size={13} /></button>
-        <button className="navlink" onClick={() => open(STORE)}>{t("nav.store")}</button>
         <a className={section === "library" ? "navlink on" : "navlink"} href="#/">{t("nav.library")}</a>
-        <button className="navlink" onClick={() => open("https://steamcommunity.com/")}>{t("nav.community")}</button>
         <a className={section === "profile" ? "navlink on" : "navlink"} href="#/stats">{name}</a>
       </div>
       <div className="winctl">
-        <button className="chip-blue" aria-label={t("notify.news")} title={t("notify.news")} onClick={() => open(`${STORE}news/`)}><G16 name="megaphone" size={12} /></button>
         <Menu items={notices} align="right" className={pending ? "chip-green on" : "chip-green"} label={t("notify.title")}><G16 name="bell" size={11} /></Menu>
         <Menu
           align="right"
           className="account"
           items={[
-            ...(profile?.url ? [{ label: t("menu.profile"), onClick: () => open(profile.url) }] : []),
             { label: t("nav.stats"), onClick: go("/stats") },
             { label: t("nav.settings"), onClick: go("/settings") },
           ]}
@@ -118,7 +94,6 @@ export function TitleBar({ route }: { route: Route }) {
           <span className="who">{name}</span>
           <G16 name="chevron" size={9} className="who-chev" />
         </Menu>
-        <button className="flat" aria-label={t("menu.bigpicture")} title={t("menu.bigpicture")} onClick={() => open("steam://open/bigpicture")}><G16 name="monitor" size={13} /></button>
         <button className="flat wb" aria-label={t("win.min")} onClick={() => win("minimize")}><G16 name="min" size={12} /></button>
         <button className="flat wb" aria-label={t("win.max")} onClick={() => win("toggleMaximize")}><G16 name={max ? "restore" : "max"} size={12} /></button>
         <button className="flat wb close" aria-label={t("win.close")} onClick={() => win("close")}><G16 name="close" size={12} /></button>
@@ -279,9 +254,8 @@ export function Sidebar({ route, search }: { route: Route; search: React.RefObje
 
 export function BottomBar() {
   const { t, demo, setDialog } = useStore();
-  const open = useOpen();
   const local = useLocalSteam();
-  const [job, setJob] = useState<{ task: string; done: number; total: number } | null>(null);
+  const [job, setJob] = useState<SyncProgress | null>(null);
   useEffect(() => {
     if (demo || !inTauri()) return;
     let off: (() => void) | undefined;
@@ -289,12 +263,12 @@ export function BottomBar() {
     return () => off?.();
   }, [demo]);
 
-  let label: string;
+  let label = "";
   if (job) {
-    const name = job.task === "epic" ? t("status.job.epic") : job.task === "catalog" ? t("status.job.catalog") : job.task === "images" ? t("status.job.images") : t("status.job.steam");
+    const name = job.task === "epic" ? t("status.job.epic") : job.task === "catalog" ? t("status.job.catalog") : job.task === "preload" ? t(`preload.${job.phase ?? "library"}`) : t("status.job.steam");
     label = `${name}${job.total > 1 ? ` ${job.done}/${job.total}` : "…"}`;
-  } else {
-    label = local.downloaded ? t("status.downloaded", { n: local.downloaded, total: local.downloaded }) : t("status.downloads");
+  } else if (local.downloaded) {
+    label = t("status.downloaded", { n: local.downloaded, total: local.downloaded });
   }
 
   return (
@@ -305,20 +279,17 @@ export function BottomBar() {
         items={[
           { label: t("side.add"), onClick: () => setDialog("add") },
           { label: t("side.scan"), onClick: () => setDialog("scan") },
-          { label: t("menu.activate"), onClick: () => open(`${STORE}account/registerkey`) },
         ]}
       >
         <G16 name="plusBox" size={13} />
         {t("status.addproduct")}
       </Menu>
-      <button className="bottom-btn mid" role="status" onClick={() => open("steam://open/downloads")}>
-        <G16 name="download" size={13} />
-        {label}
-      </button>
-      <button className="bottom-btn end" onClick={() => open("steam://open/friends")}>
-        {t("status.chat")}
-        <G16 name="people" size={13} />
-      </button>
+      {label && (
+        <span className="bottom-status" role="status">
+          <G16 name="download" size={13} />
+          {label}
+        </span>
+      )}
     </footer>
   );
 }

@@ -46,11 +46,34 @@ pub fn find_game(http: &dyn Http, key: &str, steam_appid: Option<u32>, name: &st
     Ok(v["data"].as_array().and_then(|a| a.first()).and_then(|g| Some((g["id"].as_i64()?, g["name"].as_str()?.to_string()))))
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Found {
+    pub id: i64,
+    pub name: String,
+    pub year: i64,
+}
+
+pub fn search(http: &dyn Http, key: &str, name: &str) -> Res<Vec<Found>> {
+    let v = get(http, key, &format!("/search/autocomplete/{}", utf8_percent_encode(name.trim(), NON_ALPHANUMERIC)), "sgdb.search")?;
+    Ok(v["data"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|g| {
+                    let year = g["release_date"].as_i64().and_then(|t| chrono::DateTime::from_timestamp(t, 0)).map(|d| chrono::Datelike::year(&d) as i64);
+                    Some(Found { id: g["id"].as_i64()?, name: g["name"].as_str()?.to_string(), year: year.unwrap_or(0) })
+                })
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
 pub fn assets(http: &dyn Http, key: &str, game_id: i64, kind: &str) -> Res<Vec<Asset>> {
     let path = match kind {
         "cover" => format!("/grids/game/{game_id}?dimensions=600x900,342x482,660x930&types=static"),
         "banner" => format!("/heroes/game/{game_id}?types=static"),
         "logo" => format!("/logos/game/{game_id}?types=static"),
+        "icon" => format!("/icons/game/{game_id}?types=static&mimes=image/png"),
         _ => return Err("tipo de imagen desconocido".into()),
     };
     let v = get(http, key, &path, "sgdb.assets")?;

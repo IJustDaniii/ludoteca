@@ -28,6 +28,11 @@ App de escritorio (Windows 10/11) que unifica la biblioteca de juegos de Steam, 
 - Imágenes (hito 7): `imgcache.rs` baja solo lo que se va a ver (`image_get`, cola de 3 en la UI), lo reduce (portada 300x450, fondo 960x540, logo 480x240) a WebP lossless en `imgcache/`, presupuesto `cacheMb` (500 por defecto) con LRU por `last_used`; solo hosts permitidos (steamstatic, steamgriddb, epicgames, igdb) por https. Las imágenes del usuario están en `userimages/` y no cuentan. Elección del usuario en `remote_images(source='user')`, que la sincronización no pisa. SteamGridDB/IGDB solo ofrecen opciones; aplicarlas lo decide el usuario (IGDB se guarda como edición). Sincronización al abrir solo si pasó `syncHours` (6 h); registro en `request_log`.
 - Firma del updater: clave privada fuera del repo (`Documentos\Claves\Ludoteca`) y en secretos del repo.
 
+- Precarga (`preload.rs`): al abrir guarda lo que falte de todos los juegos (logros con icono color/gris, amigos, iconos, portadas, fondos, logos) y solo la primera vez muestra pantalla de carga. Las imágenes salen primero de `Steam/appcache/librarycache` (sin red). Con todo al día, cero peticiones; los logros solo se repiden si el juego se ha jugado (o al abrir la ficha, máx. 24 h).
+- La interfaz no tiene botones que abran el navegador salvo el inicio de sesión de Steam/Epic. Plugin window-state sin `DECORATIONS` (si no, restaura la barra de Windows).
+
+- Añadir juego (`catalog.rs` + `AddGame.tsx`): busca en la tienda de Steam y, fuera de Steam, en SteamGridDB con Wikipedia/Wikidata de respaldo (ficha, logo P154, carátula o captura; host `wikimedia.org`). Nada se guarda sin que el usuario elija. Un juego de la cuenta de Steam solo gana el ejecutable; uno de fuera guarda sus imágenes en `remote_images(source='user')`. Sin banner, la ficha lo compone con la carátula.
+
 ## Hitos
 1 plan ✔ · 2 esqueleto+CI+release+updater ✔ · 3 interfaz con datos de ejemplo ✔ · 4 BD, locales, tracker ✔ · 5 Steam ✔ · 6 Epic ✔ · 7 portadas/caché/sync ✔ · 8 estadísticas, pulido, medición ✔ (falta validar con cuentas reales y medir RAM/CPU nativa; ver README).
 Cada hito: tests en verde, commit, resumen, y release si toca.

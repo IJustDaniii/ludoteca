@@ -30,7 +30,7 @@ pub fn image_get(s: State<'_, AppState>, id: String, kind: String) -> Res<Option
         return Ok(None);
     }
     let c = conn(&s)?;
-    let r = imgcache::image_for(&s.net, &c, &cache_dir(&s), &id, &kind)?;
+    let r = imgcache::image_for(&s.net, &c, &cache_dir(&s), &id, &kind, crate::vdf::steam_root().as_deref())?;
     if r.is_none()
         && let Ok(mut f) = s.failed_images.lock()
     {
@@ -71,44 +71,6 @@ pub fn image_cache_budget(s: State<'_, AppState>, mb: u64) -> Res<()> {
     db::set_setting(&c, "cacheMb", &mb.clamp(50, 20_000).to_string())?;
     imgcache::enforce_budget(&c, &cache_dir(&s), imgcache::budget_bytes(&c))?;
     Ok(())
-}
-
-#[derive(Serialize)]
-pub struct Prefetch {
-    pub done: usize,
-    pub total: usize,
-    pub failed: usize,
-}
-
-/// Baja de una vez iconos, portadas, fondos y logos de los juegos con imagen remota (a petición del usuario).
-/// Las ya guardadas no se piden otra vez; el presupuesto de la caché sigue mandando.
-#[tauri::command(async)]
-pub fn images_prefetch(app: AppHandle, s: State<'_, AppState>) -> Res<Prefetch> {
-    let c = conn(&s)?;
-    let mut st = c
-        .prepare("SELECT game_id FROM sources WHERE platform='steam' UNION SELECT game_id FROM edits WHERE steam_appid IS NOT NULL UNION SELECT game_id FROM remote_images")
-        .map_err(|e| e.to_string())?;
-    let ids: Vec<String> = st.query_map([], |r| r.get::<_, String>(0)).map_err(|e| e.to_string())?.filter_map(Result::ok).collect();
-    drop(st);
-    let kinds = ["icon", "cover", "logo", "banner"];
-    let total = ids.len() * kinds.len();
-    let (mut done, mut failed) = (0usize, 0usize);
-    for (i, id) in ids.iter().enumerate() {
-        for k in kinds {
-            match imgcache::image_for(&s.net, &c, &cache_dir(&s), id, k) {
-                Ok(Some(_)) => done += 1,
-                _ => failed += 1,
-            }
-        }
-        if i % 5 == 0 {
-            let _ = app.emit("sync-progress", serde_json::json!({ "task": "images", "done": (i + 1) * kinds.len(), "total": total }));
-        }
-    }
-    let _ = app.emit("sync-progress", serde_json::json!({ "task": "done", "done": 1, "total": 1 }));
-    if let Ok(mut f) = s.failed_images.lock() {
-        f.clear();
-    }
-    Ok(Prefetch { done, total, failed })
 }
 
 // ----- claves de SteamGridDB e IGDB -----
@@ -180,14 +142,16 @@ pub fn image_options(s: State<'_, AppState>, id: String, kind: String) -> Res<Im
         return Err("tipo de imagen desconocido".into());
     }
     let c = conn(&s)?;
-    let store = imgcache::candidates(&c, &id, &kind);
+    let store = imgcache::candidates(&c, &id, &kind, None);
     let title: String = c.query_row("SELECT COALESCE(e.title, g.title) FROM games g LEFT JOIN edits e ON e.game_id=g.id WHERE g.id=?1", [&id], |r| r.get(0)).map_err(|e| e.to_string())?;
     let current = c.query_row("SELECT url FROM remote_images WHERE game_id=?1 AND kind=?2 AND source='user'", params![id, kind], |r| r.get(0)).ok();
     let (mut grid, mut grid_name) = (vec![], None);
     if let Some(key) = secrets::get(secrets::SGDB_KEY) {
-        let found = sgdb::find_game(&s.net, &key, steam::appid_of(&c, &id), &title).map_err(scrub)?;
-        if let Some((gid, name)) = found {
-            grid = sgdb::assets(&s.net, &key, gid, &kind).map_err(scrub)?;
+        // Si SteamGridDB no responde, se sigue enseñando lo de la tienda.
+        if let Ok(Some((gid, name))) = sgdb::find_game(&s.net, &key, steam::appid_of(&c, &id), &title)
+            && let Ok(found) = sgdb::assets(&s.net, &key, gid, &kind)
+        {
+            grid = found;
             grid_name = Some(name);
         }
     }
@@ -246,7 +210,7 @@ pub fn due(last: Option<&str>, hours: i64) -> bool {
     }
 }
 
-fn run_sync(app: &AppHandle, s: &State<'_, AppState>, force: bool) -> Res<SyncAll> {
+pub(crate) fn run_sync(app: &AppHandle, s: &State<'_, AppState>, force: bool) -> Res<SyncAll> {
     let c = conn(s)?;
     let hours = db::get_setting(&c, "syncHours").and_then(|h| h.parse::<i64>().ok()).unwrap_or(6).clamp(1, 168);
     if !force && !due(db::get_setting(&c, "last_sync_all").as_deref(), hours) {

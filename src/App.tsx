@@ -1,11 +1,14 @@
 import { StoreProvider, useStore } from "./store";
 import { useRoute } from "./router";
 import { UpdaterContext, useUpdaterState } from "./useUpdater";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errText } from "./api";
+import { forgetAll } from "./lib/remoteImage";
+import { PreloadScreen } from "./components/Preload";
 import { BottomBar, Sidebar, TitleBar } from "./components/Frame";
 import { Toasts } from "./components/bits";
-import { AddGameDialog, ScanDialog } from "./components/Dialogs";
+import { AddGameDialog } from "./components/AddGame";
+import { ScanDialog } from "./components/Dialogs";
 import { LibraryHome } from "./pages/LibraryHome";
 import { GamePage } from "./pages/Game";
 import { AchievementsPage, Collections, Favorites, Recent } from "./pages/Lists";
@@ -14,21 +17,31 @@ import { Settings } from "./pages/Settings";
 
 function Shell() {
   const route = useRoute();
-  const { dialog, loaded, demo, reload, toast } = useStore();
+  const { dialog, loaded, demo, run, toast } = useStore();
   const upd = useUpdaterState();
   const search = useRef<HTMLInputElement>(null);
   const synced = useRef(false);
+  const [blocking, setBlocking] = useState(false);
 
-  // Al abrir: sincroniza solo si pasó el intervalo (6 h por defecto). Si no toca, no se hace ninguna petición.
+  // Al abrir: sincroniza si toca y deja guardado lo que falte (logros, iconos, portadas, fondos).
+  // La primera vez se hace con una pantalla de carga; después, en segundo plano. Sin nada pendiente
+  // no sale ninguna petición.
   useEffect(() => {
     if (!loaded || demo || synced.current) return;
     synced.current = true;
-    api.syncAll(false).then(async (r) => {
-      if (r.skipped) return;
-      await reload();
-      if (r.errors.length) toast(r.errors.join(" · "));
-    }).catch((e) => toast(errText(e)));
-  }, [loaded, demo, reload, toast]);
+    void (async () => {
+      try {
+        if (await api.preloadStatus()) setBlocking(true);
+        const r = await api.preload();
+        if (r?.errors.length) toast(r.errors.join(" · "));
+      } catch (e) {
+        toast(errText(e));
+      }
+      setBlocking(false);
+      forgetAll();
+      await run(() => Promise.resolve(), true);
+    })();
+  }, [loaded, demo, run, toast]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -67,6 +80,7 @@ function Shell() {
         {dialog === "add" && <AddGameDialog />}
         {dialog === "scan" && <ScanDialog />}
         <Toasts />
+        {blocking && <PreloadScreen onSkip={() => setBlocking(false)} />}
       </div>
     </UpdaterContext.Provider>
   );

@@ -78,7 +78,7 @@ export function ImagePickerDialog({ game, kind, onClose }: { game: Game; kind: K
             </>
           )}
           {!hasKey && <p className="muted small">{t("pick.nogrid")}</p>}
-          {opts.current && <button className="btn link" disabled={busy} onClick={() => void reset()}>{t("pick.default")}</button>}
+          {opts.current && game.steamAppid && <button className="btn link" disabled={busy} onClick={() => void reset()}>{t("pick.default")}</button>}
         </>
       )}
     </Modal>
@@ -127,8 +127,8 @@ export function IgdbDialog({ game, onClose }: { game: Game; onClose: () => void 
   return (
     <Modal title={t("igdb.title")} onClose={onClose} wide>
       <form className="manual-add" onSubmit={(e) => { e.preventDefault(); void search(); }}>
-        <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t("steam.match.search")} />
-        <button className="btn" type="submit" disabled={busy}>{busy ? t("steam.working") : t("steam.match.search")}</button>
+        <input value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t("igdb.search")} />
+        <button className="btn" type="submit" disabled={busy}>{busy ? t("steam.working") : t("igdb.search")}</button>
       </form>
       {list && list.length === 0 && <p className="muted">{t("igdb.none")}</p>}
       {(list ?? []).map((s) => (

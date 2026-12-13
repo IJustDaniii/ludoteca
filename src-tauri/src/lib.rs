@@ -1,4 +1,6 @@
 mod backup;
+mod catalog;
+mod cmd_catalog;
 mod cmd_epic;
 mod cmd_hub;
 mod cmd_media;
@@ -12,6 +14,7 @@ mod imgcache;
 mod images;
 mod naming;
 mod net;
+mod preload;
 mod scanner;
 mod secrets;
 mod sgdb;
@@ -26,6 +29,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri_plugin_window_state::StateFlags;
 use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder, WindowEvent};
 
 const TRAY_ID: &str = "ludoteca-tray";
@@ -97,7 +101,8 @@ pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        // Sin DECORATIONS: una ventana guardada con bordes de Windows duplicaría la barra de título propia.
+        .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(StateFlags::all() - StateFlags::DECORATIONS).build())
         .manage(updates::UpdateState::default())
         .setup(|app| {
             // LUDOTECA_DATA_DIR permite probar sin tocar los datos reales.
@@ -151,7 +156,9 @@ pub fn run() {
             commands::app_info,
             commands::library,
             commands::game_detail,
-            commands::add_local_game,
+            cmd_catalog::catalog_search,
+            cmd_catalog::catalog_info,
+            cmd_catalog::catalog_add,
             commands::delete_game,
             commands::save_edit,
             commands::pick_exe,
@@ -179,13 +186,12 @@ pub fn run() {
             commands::stats_activity,
             commands::collection_rename,
             commands::collection_delete,
-            cmd_hub::game_events,
             cmd_hub::game_friends,
             cmd_hub::friend_counts,
-            cmd_hub::game_dlc,
             cmd_hub::steam_profile,
             cmd_hub::steam_local,
-            cmd_hub::open_link,
+            preload::preload_status,
+            preload::preload,
             cmd_epic::epic_status,
             cmd_epic::epic_set_enabled,
             cmd_epic::epic_install,
@@ -195,7 +201,6 @@ pub fn run() {
             cmd_epic::epic_sync,
             cmd_epic::epic_refresh_game,
             cmd_media::image_get,
-            cmd_media::images_prefetch,
             cmd_media::image_cache_stats,
             cmd_media::image_cache_clear,
             cmd_media::image_cache_budget,
@@ -218,7 +223,6 @@ pub fn run() {
             cmd_steam::steam_sync,
             cmd_steam::steam_refresh_game,
             cmd_steam::steam_applist_sync,
-            cmd_steam::steam_candidates,
             cmd_steam::steam_associate,
             cmd_steam::steam_auto_match,
             cmd_steam::steam_image_options,

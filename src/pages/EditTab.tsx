@@ -3,12 +3,11 @@ import { api, errText } from "../api";
 import type { Game } from "../types";
 import { navigate } from "../router";
 import { useStore } from "../store";
-import { SteamMatchDialog } from "../components/SteamMatch";
-import { IgdbDialog, ImagePickerDialog } from "../components/MediaDialogs";
+import { AddGameDialog } from "../components/AddGame";
+import { IgdbDialog } from "../components/MediaDialogs";
+import { ImagesDialog } from "../components/ImagesDialog";
 
 const list = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
-type Kind = "cover" | "banner" | "logo";
-
 export function EditTab({ game }: { game: Game }) {
   const { t, updateGame, toast, run, demo } = useStore();
   const local = game.platforms.includes("local");
@@ -30,7 +29,7 @@ export function EditTab({ game }: { game: Game }) {
   const [f, setF] = useState(base);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [matching, setMatching] = useState(false);
-  const [picking, setPicking] = useState<Kind | null>(null);
+  const [picking, setPicking] = useState(false);
   const [igdb, setIgdb] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
 
@@ -68,14 +67,6 @@ export function EditTab({ game }: { game: Game }) {
     } catch (e) {
       toast(errText(e));
     }
-  };
-
-  const image = async (kind: Kind, clear: boolean) => {
-    if (demo) return toast(t("demo.action"));
-    await run(async () => {
-      if (clear) await api.clearImage(game.id, kind);
-      else await api.setImage(game.id, kind);
-    });
   };
 
   const unlink = async () => {
@@ -138,21 +129,9 @@ export function EditTab({ game }: { game: Game }) {
       )}
 
       <h2>{t("edit.images")}</h2>
-      <div className="drops">
-        {(["cover", "banner", "logo"] as const).map((k) => (
-          <div key={k} className="drop">
-            <strong>{t(`edit.drop.${k}`)}</strong>
-            {game[k] ? <img src={game[k]} alt="" style={{ maxWidth: "100%", maxHeight: 110, borderRadius: 3 }} /> : <span className="muted small">—</span>}
-            <span className="form-actions" style={{ margin: 0 }}>
-              <button className="btn" type="button" onClick={() => void image(k, false)}>{t("edit.image.set")}</button>
-              <button className="btn" type="button" onClick={() => (demo ? toast(t("demo.action")) : setPicking(k))}>{t("pick.open")}</button>
-              {game[k] && <button className="btn link" type="button" onClick={() => void image(k, true)}>{t("edit.image.clear")}</button>}
-            </span>
-          </div>
-        ))}
-      </div>
-      <p className="muted small">{t("edit.image.note")}</p>
-
+      <p>
+        <button className="btn" type="button" onClick={() => setPicking(true)}>{t("images.open")}</button>
+      </p>
       <div className="form-actions">
         <button className="btn primary" type="submit">{t("edit.save")}</button>
         <button className="btn" type="button" onClick={() => setF(base)}>{t("edit.reset")}</button>
@@ -168,9 +147,9 @@ export function EditTab({ game }: { game: Game }) {
         )}
       </div>
     </form>
-    {picking && <ImagePickerDialog game={game} kind={picking} onClose={() => setPicking(null)} />}
+    {picking && <ImagesDialog game={game} onClose={() => setPicking(false)} />}
     {igdb && <IgdbDialog game={game} onClose={() => setIgdb(false)} />}
-    {matching && <SteamMatchDialog game={game} onClose={() => setMatching(false)} />}
+    {matching && <AddGameDialog game={game} onClose={() => setMatching(false)} />}
     </>
   );
 }

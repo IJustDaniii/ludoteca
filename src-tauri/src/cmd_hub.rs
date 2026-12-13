@@ -1,5 +1,5 @@
-//! Comandos de la ficha y del marco de la ventana: noticias, amigos, DLC, perfil, estado local de
-//! Steam (leído de sus archivos, sin red) y apertura de enlaces permitidos.
+//! Comandos de la ficha y del marco de la ventana: amigos, perfil y estado local de Steam
+//! (leído de sus archivos, sin red).
 
 use crate::commands::AppState;
 use crate::{db, hub, secrets, steam, vdf};
@@ -12,7 +12,6 @@ use tauri::State;
 
 type Res<T> = Result<T, String>;
 
-const LANG: &str = "spanish";
 const ID64_BASE: u64 = 76_561_197_960_265_728;
 
 fn conn(s: &State<'_, AppState>) -> Res<Connection> {
@@ -37,13 +36,6 @@ fn clean(msg: String) -> String {
 }
 
 #[tauri::command(async)]
-pub fn game_events(s: State<'_, AppState>, id: String) -> Res<Vec<hub::Event>> {
-    let c = conn(&s)?;
-    let Some(a) = appid(&c, &id) else { return Ok(vec![]) };
-    hub::events(&s.net, &c, a, LANG)
-}
-
-#[tauri::command(async)]
 pub fn game_friends(s: State<'_, AppState>, id: String) -> Res<Option<hub::Friends>> {
     let c = conn(&s)?;
     let (Some(a), Some((key, sid))) = (appid(&c, &id), creds(&c)) else { return Ok(None) };
@@ -53,13 +45,6 @@ pub fn game_friends(s: State<'_, AppState>, id: String) -> Res<Option<hub::Frien
 #[tauri::command(async)]
 pub fn friend_counts(s: State<'_, AppState>) -> Res<HashMap<u32, u32>> {
     hub::friend_counts(&conn(&s)?)
-}
-
-#[tauri::command(async)]
-pub fn game_dlc(s: State<'_, AppState>, id: String) -> Res<Vec<hub::Dlc>> {
-    let c = conn(&s)?;
-    let Some(a) = appid(&c, &id) else { return Ok(vec![]) };
-    hub::dlc(&s.net, &c, a, LANG)
 }
 
 #[tauri::command(async)]
@@ -126,34 +111,9 @@ pub fn steam_local(s: State<'_, AppState>) -> Res<LocalSteam> {
     Ok(out)
 }
 
-/// Solo páginas de Steam, el repositorio de la app y unas pocas órdenes del cliente de Steam.
-pub fn link_allowed(url: &str) -> bool {
-    const PREFIXES: [&str; 4] = ["https://store.steampowered.com/", "https://steamcommunity.com/", "https://help.steampowered.com/", "https://github.com/IJustDaniii/ludoteca"];
-    const CLIENT: [&str; 4] = ["steam://open/friends", "steam://open/downloads", "steam://open/bigpicture", "steam://open/games"];
-    url.chars().all(|c| c.is_ascii_graphic() && c != '"') && (PREFIXES.iter().any(|p| url.starts_with(p)) || CLIENT.contains(&url))
-}
-
-#[tauri::command(async)]
-pub fn open_link(url: String) -> Res<()> {
-    if !link_allowed(&url) {
-        return Err("Enlace no permitido".into());
-    }
-    std::process::Command::new("rundll32.exe").arg("url.dll,FileProtocolHandler").arg(&url).spawn().map_err(|e| e.to_string())?;
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn solo_abre_enlaces_permitidos() {
-        assert!(link_allowed("https://store.steampowered.com/app/730"));
-        assert!(link_allowed("steam://open/friends"));
-        assert!(!link_allowed("https://store.steampowered.com.evil.test/"));
-        assert!(!link_allowed("steam://run/730"));
-        assert!(!link_allowed("file:///C:/Windows/System32/cmd.exe"));
-    }
 
     #[test]
     fn lee_la_cola_de_actualizaciones() {

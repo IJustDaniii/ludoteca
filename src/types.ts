@@ -13,6 +13,8 @@ export interface Achievement {
   rarity: number | null;
   hidden: boolean;
   icon?: string | null;
+  /** Icono en gris para cuando está pendiente. */
+  iconGray?: string | null;
   origin?: string;
 }
 

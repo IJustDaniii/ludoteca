@@ -147,6 +147,11 @@ const MIGRATIONS: &[&str] = &[
     r#"
     CREATE TABLE hub_cache (key TEXT PRIMARY KEY, json TEXT NOT NULL, fetched_at TEXT NOT NULL);
     "#,
+    // 6: icono en gris de los logros pendientes (como en Steam); vaciar ach_meta hace que se vuelvan a pedir.
+    r#"
+    ALTER TABLE achievements ADD COLUMN icon_gray TEXT;
+    DELETE FROM ach_meta;
+    "#,
 ];
 
 pub fn schema_version() -> i64 {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri, useUpdater } from "../useUpdater";
+import { forgetAll } from "../lib/remoteImage";
 import { api, errText } from "../api";
 import { useStore, type DemoState } from "../store";
 import { EpicSettings } from "../components/EpicSettings";
@@ -54,10 +55,11 @@ export function Settings() {
   const prefetch = async () => {
     setPrefetching(true);
     try {
-      const r = await api.imagesPrefetch();
+      const r = await api.preload();
+      forgetAll();
       await reload();
       await refreshCache();
-      toast(t("images.all.done", { done: r.done, total: r.total }));
+      if (r) toast(t("images.all.done", { a: r.achievements, i: r.images }));
     } catch (e) {
       toast(errText(e));
     }

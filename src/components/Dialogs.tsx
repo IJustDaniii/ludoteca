@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errText, type InboxItem } from "../api";
 import { useStore } from "../store";
-import { navigate } from "../router";
 import { Modal, StateView } from "./bits";
 import { Icon } from "./Icon";
 
@@ -16,71 +15,6 @@ function useAutoMatch() {
       }
     }).catch(() => undefined);
   }, [t, toast, reload]);
-}
-
-/** Añadir un juego a mano: se elige el .exe y se corrige el título. */
-export function AddGameDialog() {
-  const autoMatch = useAutoMatch();
-  const { t, setDialog, run, toast, demo } = useStore();
-  const [exe, setExe] = useState("");
-  const [title, setTitle] = useState("");
-  const [busy, setBusy] = useState(false);
-  const close = useCallback(() => setDialog(null), [setDialog]);
-
-  const pick = async () => {
-    if (demo) {
-      toast(t("demo.action"));
-      return;
-    }
-    try {
-      const p = await api.pickExe();
-      if (!p) return;
-      setExe(p);
-      setTitle(await api.suggestTitle(p));
-    } catch (e) {
-      toast(errText(e));
-    }
-  };
-
-  const add = async () => {
-    setBusy(true);
-    const id = await run(() => api.addLocal(title, exe));
-    setBusy(false);
-    if (id) {
-      autoMatch();
-      toast(t("add.done", { name: title.trim() }));
-      close();
-      navigate(`/game/${encodeURIComponent(id)}`);
-    }
-  };
-
-  return (
-    <Modal
-      title={t("add.title")}
-      onClose={close}
-      footer={
-        <>
-          <button className="btn" onClick={close}>{t("edit.reset")}</button>
-          <button className="btn primary" disabled={!exe || !title.trim() || busy} onClick={() => void add()}>{t("add.confirm")}</button>
-        </>
-      }
-    >
-      <p className="muted">{t("add.hint")}</p>
-      <div className="edit">
-        <label>
-          {t("add.exe")}
-          <span className="manual-add">
-            <input value={exe} readOnly placeholder="C:\…\juego.exe" style={{ flex: 1 }} />
-            <button className="btn" onClick={() => void pick()}>{t("add.pick")}</button>
-          </span>
-        </label>
-        <label>
-          {t("add.name")}
-          <input value={title} onChange={(e) => setTitle(e.target.value)} />
-        </label>
-      </div>
-    </Modal>
-  );
 }
 
 interface Row extends InboxItem {

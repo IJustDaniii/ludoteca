@@ -17,7 +17,7 @@ const MAX_DOWNLOAD: usize = 12 * 1024 * 1024;
 const GAP: Duration = Duration::from_millis(120);
 
 /// Servidores de imágenes de los que se acepta descargar (todo https).
-const HOSTS: &[&str] = &["steamstatic.com", "steamgriddb.com", "epicgames.com", "epicgames.dev", "igdb.com", "unrealengine.com"];
+const HOSTS: &[&str] = &["steamstatic.com", "steamgriddb.com", "epicgames.com", "epicgames.dev", "igdb.com", "unrealengine.com", "wikimedia.org"];
 
 pub fn allowed_url(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else { return false };
@@ -77,23 +77,68 @@ pub fn cached(conn: &Connection, dir: &Path, url: &str, kind: &str) -> Option<Pa
     Some(p)
 }
 
-pub fn fetch_and_store(http: &dyn Http, conn: &Connection, dir: &Path, url: &str, kind: &str, budget: u64) -> Res<PathBuf> {
-    if !allowed_url(url) {
-        return Err("Servidor de imágenes no permitido".into());
+/// Prefijo de las imágenes que se leen de la caché del cliente de Steam (sin red).
+const LOCAL: &str = "steamlocal:";
+
+/// Imagen que el propio cliente de Steam ya tiene guardada para un juego.
+fn local_art(root: &Path, appid: u32, kind: &str, icon_url: Option<&str>) -> Option<PathBuf> {
+    let base = root.join("appcache").join("librarycache").join(appid.to_string());
+    // Los archivos están en la carpeta del juego o en una subcarpeta con nombre de hash.
+    let mut files = vec![];
+    for e in std::fs::read_dir(&base).ok()?.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            files.extend(std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.path()));
+        } else {
+            files.push(p);
+        }
     }
-    let raw = http.get_bytes(url, "image", GAP, MAX_DOWNLOAD)?;
-    let webp = thumb(&raw, kind)?;
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let named = |wanted: &[&str]| wanted.iter().find_map(|w| files.iter().find(|p| name(p) == *w).cloned());
+    match kind {
+        "cover" => named(&["library_600x900_2x.jpg", "library_600x900.jpg", "library_capsule_2x.jpg", "library_capsule.jpg"]),
+        "banner" => named(&["library_hero_2x.jpg", "library_hero.jpg"]),
+        "logo" => named(&["logo_2x.png", "logo.png", "library_logo.png"]),
+        "icon" => {
+            let hashed = |p: &&PathBuf| {
+                let n = name(p);
+                n.len() == 44 && n.ends_with(".jpg") && n[..40].bytes().all(|b| b.is_ascii_hexdigit())
+            };
+            let wanted = icon_url.and_then(|u| u.rsplit('/').next()).map(str::to_lowercase);
+            files.iter().find(|p| wanted.as_deref() == Some(name(p).as_str())).or_else(|| files.iter().find(hashed)).cloned()
+        }
+        _ => None,
+    }
+}
+
+/// Baja (o lee del disco) una imagen y la deja reducida en WebP, sin tocar la base de datos.
+pub fn load(http: &dyn Http, url: &str, kind: &str, gap: Duration) -> Res<Vec<u8>> {
+    let raw = match url.strip_prefix(LOCAL) {
+        Some(p) => std::fs::read(p).map_err(|e| e.to_string())?,
+        None if allowed_url(url) => http.get_bytes(url, "image", gap, MAX_DOWNLOAD)?,
+        None => return Err("Servidor de imágenes no permitido".into()),
+    };
+    thumb(&raw, kind)
+}
+
+pub fn store(conn: &Connection, dir: &Path, url: &str, kind: &str, webp: &[u8]) -> Res<PathBuf> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let key = ckey(url, kind);
     let name = file_name(&key);
     let path = dir.join(&name);
-    std::fs::write(&path, &webp).map_err(|e| e.to_string())?;
+    std::fs::write(&path, webp).map_err(|e| e.to_string())?;
     let now = now_iso();
     conn.execute(
         "INSERT INTO image_cache(url,file,bytes,fetched_at,last_used) VALUES (?1,?2,?3,?4,?4) ON CONFLICT(url) DO UPDATE SET file=excluded.file, bytes=excluded.bytes, fetched_at=excluded.fetched_at, last_used=excluded.last_used",
         params![key, name, webp.len() as i64, now],
     )
     .map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+pub fn fetch_and_store(http: &dyn Http, conn: &Connection, dir: &Path, url: &str, kind: &str, budget: u64) -> Res<PathBuf> {
+    let webp = load(http, url, kind, GAP)?;
+    let path = store(conn, dir, url, kind, &webp)?;
     enforce_budget(conn, dir, budget)?;
     Ok(path)
 }
@@ -135,38 +180,41 @@ pub fn budget_bytes(conn: &Connection) -> u64 {
     crate::db::get_setting(conn, "cacheMb").and_then(|s| s.parse::<u64>().ok()).unwrap_or(DEFAULT_BUDGET_MB).clamp(50, 20_000) * 1024 * 1024
 }
 
-/// URLs candidatas para un juego, de más a menos preferida: la elegida por el usuario, la de la tienda
-/// (rutas con hash primero, ruta fija de reserva) y la de Epic.
-pub fn candidates(conn: &Connection, game_id: &str, kind: &str) -> Vec<String> {
+/// Candidatas para un juego, de más a menos preferida: la elegida por el usuario, la que ya tiene el
+/// cliente de Steam en este PC y las de la tienda (rutas con hash primero, ruta fija de reserva).
+pub fn candidates(conn: &Connection, game_id: &str, kind: &str, steam: Option<&Path>) -> Vec<String> {
     let mut out: Vec<String> = vec![];
+    let appid = crate::steam::appid_of(conn, game_id);
+    let local = |icon: Option<&str>| steam.zip(appid).and_then(|(root, a)| local_art(root, a, kind, icon)).map(|p| format!("{LOCAL}{}", p.to_string_lossy()));
     if kind == "icon" {
-        if let Ok(u) = conn.query_row("SELECT url FROM game_icons WHERE game_id=?1", [game_id], |r| r.get::<_, String>(0)) {
-            out.push(u);
+        let url = conn.query_row("SELECT url FROM game_icons WHERE game_id=?1", [game_id], |r| r.get::<_, String>(0)).ok();
+        out.extend(local(url.as_deref()));
+        if let Some(u) = url {
+            out.extend(Some(u.replace(crate::steam::OLD_ICON_BASE, crate::steam::ICON_BASE)).filter(|u| allowed_url(u)));
         }
-        out.retain(|u| allowed_url(u));
         return out;
     }
     if let Ok(u) = conn.query_row("SELECT url FROM remote_images WHERE game_id=?1 AND kind=?2", params![game_id, kind], |r| r.get::<_, String>(0)) {
-        out.push(u);
+        out.extend(Some(u).filter(|u| allowed_url(u)));
     }
-    if let Some(appid) = crate::steam::appid_of(conn, game_id) {
+    out.extend(local(None));
+    if let Some(appid) = appid {
         let opts = crate::steam::image_options(conn, appid);
         if let Some(a) = opts[kind].as_array() {
-            out.extend(a.iter().filter_map(|x| x.as_str().map(String::from)));
+            out.extend(a.iter().filter_map(|x| x.as_str()).filter(|u| allowed_url(u)).map(String::from));
         }
     }
     out.dedup();
-    out.retain(|u| allowed_url(u));
     out
 }
 
 /// Devuelve el archivo de la imagen de un juego. Primero lo que ya hay guardado (sin red); solo si no hay
-/// nada se descarga, una candidata tras otra hasta que una funcione.
-pub fn image_for(http: &dyn Http, conn: &Connection, dir: &Path, game_id: &str, kind: &str) -> Res<Option<PathBuf>> {
+/// nada se lee o descarga, una candidata tras otra hasta que una funcione.
+pub fn image_for(http: &dyn Http, conn: &Connection, dir: &Path, game_id: &str, kind: &str, steam: Option<&Path>) -> Res<Option<PathBuf>> {
     if !(crate::images::kind_ok(kind) || kind == "icon") {
         return Err("tipo de imagen desconocido".into());
     }
-    let urls = candidates(conn, game_id, kind);
+    let urls = candidates(conn, game_id, kind, steam);
     for u in &urls {
         if let Some(p) = cached(conn, dir, u, kind) {
             return Ok(Some(p));
@@ -247,11 +295,11 @@ mod tests {
         crate::steam::sync_library(&mut c, &[crate::steam::Owned { appid: 7, name: "Juego".into(), minutes: 1, last_played: None, icon: None }], &Default::default()).unwrap();
         c.execute("INSERT INTO steam_assets(appid,json,fetched_at) VALUES (7, ?1, '2026-01-01T00:00:00Z')", [r#"{"cover":["https://shared.akamai.steamstatic.com/a.jpg","https://shared.akamai.steamstatic.com/b.jpg"]}"#]).unwrap();
         let http = Bin { data: png(600, 900), fail_first: true, calls: Mutex::new(vec![]) };
-        let p = image_for(&http, &c, dir.path(), "steam-7", "cover").unwrap().expect("alguna candidata funciona");
+        let p = image_for(&http, &c, dir.path(), "steam-7", "cover", None).unwrap().expect("alguna candidata funciona");
         assert!(p.is_file());
         assert_eq!(http.calls.lock().unwrap().len(), 2, "la primera dio 404 y se pasó a la siguiente");
         // Segunda vez: sale de la caché y no hay peticiones nuevas.
-        let again = image_for(&http, &c, dir.path(), "steam-7", "cover").unwrap().unwrap();
+        let again = image_for(&http, &c, dir.path(), "steam-7", "cover", None).unwrap().unwrap();
         assert_eq!(again, p);
         assert_eq!(http.calls.lock().unwrap().len(), 2);
         assert_eq!(stats(&c).0, 1);
@@ -262,7 +310,7 @@ mod tests {
         let mut c = db::memory();
         crate::steam::sync_library(&mut c, &[crate::steam::Owned { appid: 7, name: "Juego".into(), minutes: 1, last_played: None, icon: None }], &Default::default()).unwrap();
         c.execute("INSERT INTO remote_images(game_id,kind,url,source) VALUES ('steam-7','cover','https://cdn2.steamgriddb.com/grid/mia.png','user')", []).unwrap();
-        assert_eq!(candidates(&c, "steam-7", "cover")[0], "https://cdn2.steamgriddb.com/grid/mia.png");
+        assert_eq!(candidates(&c, "steam-7", "cover", None)[0], "https://cdn2.steamgriddb.com/grid/mia.png");
     }
 
     #[test]
@@ -293,5 +341,24 @@ mod tests {
         clear(&c, cache.path()).unwrap();
         assert!(user.path().join("mia.webp").exists());
         assert!(!cache.path().join("a.webp").exists());
+    }
+
+    #[test]
+    fn usa_las_imagenes_que_ya_tiene_el_cliente_de_steam() {
+        let steam = tempfile::tempdir().unwrap();
+        let app = steam.path().join("appcache/librarycache/7");
+        std::fs::create_dir_all(app.join("abc")).unwrap();
+        let icon = "0123456789012345678901234567890123456789.jpg";
+        std::fs::write(app.join(icon), png(32, 32)).unwrap();
+        std::fs::write(app.join("abc/library_600x900.jpg"), png(600, 900)).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut c = db::memory();
+        crate::steam::sync_library(&mut c, &[crate::steam::Owned { appid: 7, name: "Juego".into(), minutes: 1, last_played: None, icon: Some(format!("{}7/{icon}", crate::steam::OLD_ICON_BASE)) }], &Default::default()).unwrap();
+        let http = Bin { data: png(10, 10), fail_first: false, calls: Mutex::new(vec![]) };
+        for kind in ["icon", "cover"] {
+            assert!(image_for(&http, &c, dir.path(), "steam-7", kind, Some(steam.path())).unwrap().is_some());
+        }
+        assert!(http.calls.lock().unwrap().is_empty(), "sin peticiones de red");
+        assert!(candidates(&c, "steam-7", "icon", None)[0].starts_with(crate::steam::ICON_BASE), "la ruta antigua se corrige");
     }
 }

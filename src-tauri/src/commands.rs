@@ -66,13 +66,21 @@ pub fn library(s: State<'_, AppState>) -> Res<Vec<lib::GameDto>> {
 
 #[tauri::command(async)]
 pub fn game_detail(s: State<'_, AppState>, id: String) -> Res<lib::Detail> {
-    with_db(&s, |c| lib::detail(c, &id))
-}
-
-#[tauri::command(async)]
-pub fn add_local_game(s: State<'_, AppState>, title: String, exe_path: String) -> Res<String> {
-    let exe = scanner::validate_exe(&exe_path)?;
-    with_db(&s, |c| lib::add_local(c, &title, &exe.to_string_lossy()))
+    let cache = s.paths.data.join("imgcache");
+    with_db(&s, |c| {
+        let mut d = lib::detail(c, &id)?;
+        // Los iconos de logros ya precargados se sirven desde el disco (sin conexión también).
+        let local = |u: &mut Option<String>| {
+            if let Some(p) = u.as_deref().and_then(|x| crate::imgcache::cached(c, &cache, x, "icon")) {
+                *u = Some(p.to_string_lossy().to_string());
+            }
+        };
+        for a in &mut d.achievements {
+            local(&mut a.icon);
+            local(&mut a.icon_gray);
+        }
+        Ok(d)
+    })
 }
 
 #[tauri::command(async)]

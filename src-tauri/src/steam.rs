@@ -18,7 +18,9 @@ const GAP: Duration = Duration::from_millis(300);
 /// `appdetails` admite unas 200 peticiones cada 5 minutos: una cada 1,6 s queda por debajo.
 const GAP_STORE: Duration = Duration::from_millis(1600);
 const ASSET_BASE: &str = "https://shared.akamai.steamstatic.com/store_item_assets/";
-const ICON_BASE: &str = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/";
+pub const ICON_BASE: &str = "https://shared.akamai.steamstatic.com/community_assets/images/apps/";
+/// Ruta antigua: ya no sirve los iconos de muchos juegos.
+pub const OLD_ICON_BASE: &str = "https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/";
 
 pub const ACH_TTL_HOURS: i64 = 24;
 pub const META_TTL_DAYS: i64 = 30;
@@ -324,6 +326,7 @@ pub struct SchemaAch {
     pub name: String,
     pub description: String,
     pub icon: Option<String>,
+    pub icon_gray: Option<String>,
     pub hidden: bool,
     pub percent: Option<f64>,
 }
@@ -342,6 +345,7 @@ pub fn achievement_schema(http: &dyn Http, appid: u32, lang: &str) -> Res<Vec<Sc
                         name: x["localized_name"].as_str().unwrap_or("").to_string(),
                         description: x["localized_desc"].as_str().unwrap_or("").to_string(),
                         icon: x["icon"].as_str().filter(|s| !s.is_empty()).map(|h| format!("{ICON_BASE}{appid}/{h}")),
+                        icon_gray: x["icon_gray"].as_str().filter(|s| !s.is_empty()).map(|h| format!("{ICON_BASE}{appid}/{h}")),
                         hidden: x["hidden"].as_bool().unwrap_or(false),
                         percent: x["player_percent_unlocked"].as_str().and_then(|s| s.parse().ok()).or_else(|| x["player_percent_unlocked"].as_f64()),
                     })
@@ -388,10 +392,10 @@ pub fn apply_achievements(conn: &mut Connection, game_id: &str, schema: &[Schema
     for s in schema {
         let at: Option<&String> = unlocked.and_then(|m| m.get(&s.id));
         tx.execute(
-            "INSERT INTO achievements(game_id,ach_id,origin,name,description,icon,rarity,hidden,unlocked_at) VALUES (?1,?2,'steam',?3,?4,?5,?6,?7,?8)
-             ON CONFLICT(game_id,ach_id) DO UPDATE SET name=excluded.name, description=excluded.description, icon=excluded.icon, rarity=excluded.rarity, hidden=excluded.hidden,
+            "INSERT INTO achievements(game_id,ach_id,origin,name,description,icon,rarity,hidden,unlocked_at,icon_gray) VALUES (?1,?2,'steam',?3,?4,?5,?6,?7,?8,?10)
+             ON CONFLICT(game_id,ach_id) DO UPDATE SET name=excluded.name, description=excluded.description, icon=excluded.icon, icon_gray=excluded.icon_gray, rarity=excluded.rarity, hidden=excluded.hidden,
                 unlocked_at = CASE WHEN ?9 THEN excluded.unlocked_at ELSE achievements.unlocked_at END",
-            params![game_id, s.id, s.name, s.description, s.icon, s.percent, s.hidden as i64, at, unlocked.is_some()],
+            params![game_id, s.id, s.name, s.description, s.icon, s.percent, s.hidden as i64, at, unlocked.is_some(), s.icon_gray],
         )
         .map_err(|e| e.to_string())?;
     }
@@ -435,25 +439,31 @@ pub fn refresh_game(http: &dyn Http, conn: &mut Connection, creds: Option<(&str,
         rep.requests += 1;
     }
     if force || achievements_stale(conn, game_id) {
-        let schema = achievement_schema(http, appid, lang)?;
-        rep.requests += 1;
-        // El progreso real solo existe si el juego está en la cuenta del usuario.
-        let owned: bool = conn.query_row("SELECT count(*) FROM sources WHERE game_id=?1 AND platform='steam'", [game_id], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())? > 0;
-        let progress = match (owned, creds) {
-            (true, Some((key, sid))) => {
-                rep.requests += 1;
-                player_achievements(http, key, sid, appid)?
-            }
-            _ => None,
-        };
-        if !schema.is_empty() {
-            apply_achievements(conn, game_id, &schema, progress.as_ref())?;
-        } else {
-            conn.execute("INSERT INTO ach_meta(game_id,fetched_at) VALUES (?1,?2) ON CONFLICT(game_id) DO UPDATE SET fetched_at=excluded.fetched_at", params![game_id, now_iso()]).map_err(|e| e.to_string())?;
-        }
+        let owned = owns(conn, game_id)?;
+        rep.requests += 1 + usize::from(owned && creds.is_some());
+        refresh_achievements(http, conn, creds, game_id, appid, lang)?;
         rep.achievements = true;
     }
     Ok(rep)
+}
+
+fn owns(conn: &Connection, game_id: &str) -> Res<bool> {
+    conn.query_row("SELECT count(*) FROM sources WHERE game_id=?1 AND platform='steam'", [game_id], |r| r.get::<_, i64>(0)).map(|n| n > 0).map_err(|e| e.to_string())
+}
+
+/// Lista completa de logros de un juego y, si está en la cuenta, cuáles tiene el usuario.
+pub fn refresh_achievements(http: &dyn Http, conn: &mut Connection, creds: Option<(&str, &str)>, game_id: &str, appid: u32, lang: &str) -> Res<()> {
+    let schema = achievement_schema(http, appid, lang)?;
+    // El progreso real solo existe si el juego está en la cuenta; sin logros no se pregunta.
+    let progress = match creds {
+        Some((key, sid)) if !schema.is_empty() && owns(conn, game_id)? => player_achievements(http, key, sid, appid)?,
+        _ => None,
+    };
+    if !schema.is_empty() {
+        apply_achievements(conn, game_id, &schema, progress.as_ref())
+    } else {
+        conn.execute("INSERT INTO ach_meta(game_id,fetched_at) VALUES (?1,?2) ON CONFLICT(game_id) DO UPDATE SET fetched_at=excluded.fetched_at", params![game_id, now_iso()]).map(|_| ()).map_err(|e| e.to_string())
+    }
 }
 
 // ---------------------------------------------------------------- catálogo y emparejamiento
@@ -659,7 +669,7 @@ mod tests {
         let h = Fake::with(&[("GetOwnedGames", OWNED)]);
         let g = owned_games(&h, "KEY", "7656119").unwrap();
         assert_eq!(g.len(), 2);
-        assert_eq!(g[0], Owned { appid: 1145360, name: "Hades".into(), minutes: 600, last_played: Some("2025-10-09T08:53:20Z".into()), icon: Some("https://cdn.cloudflare.steamstatic.com/steamcommunity/public/images/apps/1145360/abc.jpg".into()) });
+        assert_eq!(g[0], Owned { appid: 1145360, name: "Hades".into(), minutes: 600, last_played: Some("2025-10-09T08:53:20Z".into()), icon: Some("https://shared.akamai.steamstatic.com/community_assets/images/apps/1145360/abc.jpg".into()) });
         assert_eq!(g[1].last_played, None);
         assert_eq!(g[1].icon, None);
     }

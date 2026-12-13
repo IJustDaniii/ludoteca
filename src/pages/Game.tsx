@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, errText, type Detail, type NewsEvent } from "../api";
+import { api, errText, type Detail } from "../api";
 import type { Achievement, Game as GameT, Status } from "../types";
 import { gameHref, navigate, type GameTab } from "../router";
 import { useStore } from "../store";
 import { useRemoteImage } from "../lib/remoteImage";
-import { openLink, useDlc, useEvents, useFriends, useLocalSteam } from "../lib/hub";
+import { ImagesDialog } from "../components/ImagesDialog";
+import { useFriends, useLocalSteam } from "../lib/hub";
 import { achievementProgress } from "../lib/filter";
-import { formatDayLabel, formatHours, formatSession } from "../lib/format";
-import { readJson } from "../lib/storage";
+import { formatHours, formatSession } from "../lib/format";
 import { Menu, type MenuItem } from "../components/Menu";
 import { G16 } from "../components/glyphs";
-import { GameIcon } from "../components/Frame";
 import { AchIcon } from "../components/AchIcon";
 import { Modal, PlatformBadge, StateView } from "../components/bits";
 import { AchievementsModal } from "./AchievementsModal";
@@ -18,12 +17,6 @@ import { SessionsTab } from "./SessionsTab";
 import { EditTab } from "./EditTab";
 
 const STATUSES: Status[] = ["none", "playing", "completed", "pending", "dropped"];
-const STORE = "https://store.steampowered.com";
-const COMMUNITY = "https://steamcommunity.com";
-const LATER_KEY = "ludoteca.norecommend";
-
-type Open = (url: string) => void;
-
 export function GamePage({ id, tab }: { id: string; tab: GameTab }) {
   const { t, games, demo, detailVersion, reload } = useStore();
   const base = games.find((g) => g.id === id);
@@ -76,15 +69,28 @@ function Ficha({ game, tab }: { game: GameT; tab: GameTab }) {
   const remoteLogo = useRemoteImage(game.id, "logo", !game.logo && game.remote && !demo);
   const banner = game.banner ?? remoteBanner;
   const logo = game.logo ?? remoteLogo;
+  // Sin banner (juegos de fuera de Steam) se compone uno con la carátula.
+  const remoteCover = useRemoteImage(game.id, "cover", !game.cover && !game.banner && game.remote && !demo);
+  const cover = game.cover ?? remoteCover;
   const [info, setInfo] = useState(false);
+  const [images, setImages] = useState(false);
   const local = useLocalSteam();
   const appid = game.steamAppid;
-  const open: Open = (url) => openLink(url, (e) => toast(errText(e)));
   const ap = achievementProgress(game);
   const isRunning = running.has(game.id);
   const cloud = appid !== null && local.cloud.includes(appid);
-  const queued = appid !== null && local.queued.includes(appid);
 
+  // Un juego que no es de tu cuenta de Steam ni de Epic no se "instala": se le dice dónde está.
+  const needsExe = !game.installed && !game.steamOwned && !game.epicApp;
+  const chooseExe = async () => {
+    if (demo) return toast(t("demo.action"));
+    try {
+      const p = await api.pickExe();
+      if (p) await updateGame(game.id, { exePath: p, installed: true });
+    } catch (e) {
+      toast(errText(e));
+    }
+  };
   const install = () => {
     if (demo || (!game.steamAppid && !game.epicApp)) toast(t("toast.soon"));
     else void api.installGame(game.id).then(() => toast(t("steam.install.opened"))).catch((e) => toast(errText(e)));
@@ -93,56 +99,52 @@ function Ficha({ game, tab }: { game: GameT; tab: GameTab }) {
   const favorite = () => void updateGame(game.id, { favorite: !game.favorite });
 
   const playItems: MenuItem[] = [
-    { label: game.installed ? t("game.play") : t("game.install"), onClick: () => (game.installed ? void launch(game.id) : install()) },
+    { label: game.installed ? t("game.play") : needsExe ? t("add.pick") : t("game.install"), onClick: () => (game.installed ? void launch(game.id) : needsExe ? void chooseExe() : install()) },
     { label: t("game.launchoptions"), onClick: goTab("editar") },
     { label: t("tab.sesiones"), onClick: goTab("sesiones") },
   ];
   const gearItems: MenuItem[] = [
     { label: game.favorite ? t("game.unfavorite") : t("game.favorite"), onClick: favorite },
     { label: t("tab.editar"), onClick: goTab("editar") },
+    { label: t("images.open"), onClick: () => setImages(true) },
     { label: t("tab.sesiones"), onClick: goTab("sesiones") },
     { label: t("tab.logros"), onClick: goTab("logros") },
     { heading: t("summary.status") },
     ...STATUSES.map((s) => ({ label: t(`status.${s}`), checked: game.status === s, onClick: () => void updateGame(game.id, { status: s }) })),
   ];
 
-  const links: [string, string][] = appid === null ? [] : [
-    [t("link.store"), `${STORE}/app/${appid}`],
-    [t("link.dlc"), `${STORE}/dlc/${appid}`],
-    [t("link.hub"), `${COMMUNITY}/app/${appid}`],
-    [t("link.points"), `${STORE}/points/shop/app/${appid}`],
-    [t("link.discussions"), `${COMMUNITY}/app/${appid}/discussions/`],
-    [t("link.guides"), `${COMMUNITY}/app/${appid}/guides/`],
-    [t("link.workshop"), `${COMMUNITY}/app/${appid}/workshop/`],
-    [t("link.market"), `${COMMUNITY}/market/search?appid=${appid}`],
-    [t("link.support"), `https://help.steampowered.com/wizard/HelpWithGame/?appid=${appid}`],
-  ];
-
-  const art = banner ? `url("${banner}")` : `linear-gradient(120deg, hsl(${game.hue} 60% 34%), hsl(${(game.hue + 60) % 360} 65% 14%))`;
+  const art = banner ?? cover ? `url("${banner ?? cover}")` : `linear-gradient(120deg, hsl(${game.hue} 60% 34%), hsl(${(game.hue + 60) % 360} 65% 14%))`;
 
   return (
     <>
+      {images && <ImagesDialog game={game} onClose={() => setImages(false)} />}
       <div className={tab === "logros" ? "gp blurred" : "gp"} inert={tab === "logros"}>
         <div className="gp-glow" style={{ backgroundImage: art }} />
         <div className="gp-hero">
           <div className="gp-hero-fill" style={{ backgroundImage: art }} />
-          <div className={banner ? "gp-hero-art" : "gp-hero-art plain"} style={{ backgroundImage: art }} />
-          <div className="gp-logo">{logo ? <img src={logo} alt={game.title} /> : <span>{game.title}</span>}</div>
+          {!banner && cover ? (
+            <div className="gp-hero-made">
+              <div style={{ backgroundImage: art }} />
+              <img src={cover} alt="" />
+            </div>
+          ) : (
+            <div className={banner ? "gp-hero-art" : "gp-hero-art plain"} style={{ backgroundImage: art }} />
+          )}
+          <div className={game.steamAppid ? "gp-logo" : "gp-logo outside"}>{logo ? <img src={logo} alt={game.title} /> : <span>{game.title}</span>}</div>
           {game.installed && <span className="gp-badge">{t("filter.installed.yes")}</span>}
+          <button className="gp-custom" onClick={() => setImages(true)}>{t("images.open")}</button>
         </div>
 
         <div className="gp-bar">
           <div className="play-split">
             {isRunning ? (
               <button className="play-main" disabled title={t("game.runningnote")}><G16 name="play" size={11} />{t("game.running")}</button>
-            ) : game.installed && queued ? (
-              <button className="play-main install" onClick={() => open("steam://open/downloads")}>{t("game.update")}</button>
             ) : game.installed ? (
               <button className="play-main" onClick={() => void launch(game.id)}><G16 name="play" size={11} />{t("game.play")}</button>
             ) : (
-              <button className="play-main install" onClick={install}>{t("game.install")}</button>
+              <button className="play-main install" onClick={needsExe ? () => void chooseExe() : install}>{needsExe ? t("add.pick") : t("game.install")}</button>
             )}
-            <Menu items={playItems} className={game.installed && !queued ? "play-more" : "play-more install"} label={t("game.more")}><G16 name="caret" size={11} /></Menu>
+            <Menu items={playItems} className={game.installed ? "play-more" : "play-more install"} label={t("game.more")}><G16 name="caret" size={11} /></Menu>
           </div>
           <div className="gp-stats">
             {cloud && (
@@ -173,22 +175,13 @@ function Ficha({ game, tab }: { game: GameT; tab: GameTab }) {
           </div>
         </div>
 
-        {links.length > 0 && (
-          <nav className="gp-links" aria-label={t("link.bar")}>
-            {links.map(([label, url]) => <button key={label} onClick={() => open(url)}>{label}</button>)}
-          </nav>
-        )}
-
         <div className="gp-cols">
           <div className="gp-main">
-            <Recommend game={game} open={open} />
-            <Activity game={game} open={open} />
+            <AchievementsPanel game={game} />
           </div>
           <aside className="gp-side">
-            <FriendsPanel game={game} open={open} />
-            <DlcPanel game={game} open={open} />
-            <AchievementsPanel game={game} />
-            {appid === null && <AboutPanel game={game} />}
+            <FriendsPanel game={game} />
+            <AboutPanel game={game} />
           </aside>
         </div>
       </div>
@@ -208,96 +201,7 @@ function Ficha({ game, tab }: { game: GameT; tab: GameTab }) {
   );
 }
 
-function Recommend({ game, open }: { game: GameT; open: Open }) {
-  const { t } = useStore();
-  const [hidden, setHidden] = useState(() => readJson<string[]>(LATER_KEY, []).includes(game.id));
-  const hours = Math.floor(game.minutes / 60);
-  if (hidden || game.steamAppid === null || hours < 1) return null;
-  const review = () => open(`${STORE}/app/${game.steamAppid}#app_reviews_hash`);
-  return (
-    <div className="gp-recommend">
-      <p><em>{t("recommend.played", { n: hours })}</em><br />{t("recommend.ask")}</p>
-      <button onClick={review}><G16 name="thumbUp" size={14} />{t("yes")}</button>
-      <button onClick={review}><G16 name="thumbDown" size={14} />{t("no")}</button>
-      <button
-        className="later"
-        onClick={() => {
-          localStorage.setItem(LATER_KEY, JSON.stringify([...readJson<string[]>(LATER_KEY, []), game.id]));
-          setHidden(true);
-        }}
-      >
-        {t("recommend.later")}
-      </button>
-    </div>
-  );
-}
-
-function Activity({ game, open }: { game: GameT; open: Open }) {
-  const { t, prefs, updateGame, toast } = useStore();
-  const events = useEvents(game.id);
-  const [note, setNote] = useState(game.notes);
-  const groups = useMemo(() => {
-    const out: { day: string; events: NewsEvent[] }[] = [];
-    for (const e of events) {
-      const day = formatDayLabel(e.date * 1000, prefs.lang);
-      const last = out[out.length - 1];
-      if (last?.day === day) last.events.push(e);
-      else out.push({ day, events: [e] });
-    }
-    return out;
-  }, [events, prefs.lang]);
-
-  return (
-    <section className="gp-activity">
-      <h2>{t("activity.title")}</h2>
-      {/* Steam publica esto a tus amigos; aquí se guarda como nota propia del juego. */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void updateGame(game.id, { notes: note.trim() });
-          toast(t("activity.saved"));
-        }}
-      >
-        <input className="gp-note" value={note} placeholder={t("activity.placeholder")} aria-label={t("activity.placeholder")} title={t("activity.note")} onChange={(e) => setNote(e.target.value)} />
-      </form>
-      {groups.map((g) => (
-        <div key={g.day} className="gp-day">
-          <h3>{g.day}</h3>
-          {g.events.map((e) =>
-            e.kind === "patch" ? (
-              <button key={e.gid} className="news patch" onClick={() => open(e.url)}>
-                <G16 name="wrench" size={36} />
-                <span className="news-text"><small>{t("news.patch")}</small><strong>{e.title}</strong></span>
-              </button>
-            ) : (
-              <article key={e.gid} className="news-wrap">
-                <button className="news" onClick={() => open(e.url)}>
-                  {e.image ? <img src={e.image} alt="" loading="lazy" /> : <span className="news-noimg"><GameIcon game={game} /></span>}
-                  <span className="news-text">
-                    <small>{t(`news.${e.kind}`)}</small>
-                    <strong>{e.title}</strong>
-                    <span>{e.summary}</span>
-                  </span>
-                </button>
-                <p className="news-meta">
-                  {(e.comments > 0 || e.likes > 0) && (
-                    <>
-                      <span>{e.comments.toLocaleString("es-ES")}<G16 name="comment" size={13} /></span>
-                      <span>{e.likes.toLocaleString("es-ES")}<G16 name="thumbUp" size={13} /></span>
-                    </>
-                  )}
-                </p>
-              </article>
-            ),
-          )}
-        </div>
-      ))}
-      {groups.length === 0 && <p className="gp-empty">{game.steamAppid === null ? t("activity.nolocal") : t("activity.empty")}</p>}
-    </section>
-  );
-}
-
-function FriendsPanel({ game, open }: { game: GameT; open: Open }) {
+function FriendsPanel({ game }: { game: GameT }) {
   const { t, prefs } = useStore();
   const friends = useFriends(game.id);
   if (!friends || friends.recent.length + friends.before.length === 0) return null;
@@ -311,11 +215,9 @@ function FriendsPanel({ game, open }: { game: GameT; open: Open }) {
             <h4>{t("friends.recent", { n: friends.recent.length })}</h4>
             <ul className="friend-grid">
               {friends.recent.map((f) => (
-                <li key={f.id}>
-                  <button className={`friend ${f.state}`} onClick={() => open(f.url)} disabled={!f.url}>
-                    <span className="ava">{f.avatar ? <img src={f.avatar} alt="" loading="lazy" /> : "?"}</span>
-                    <span className="friend-text"><b>{f.name}{f.state === "away" && <sup>zᶻ</sup>}</b><small>{time(f.minutes)}</small></span>
-                  </button>
+                <li key={f.id} className={`friend ${f.state}`}>
+                  <span className="ava">{f.avatar ? <img src={f.avatar} alt="" loading="lazy" /> : "?"}</span>
+                  <span className="friend-text"><b>{f.name}{f.state === "away" && <sup>zᶻ</sup>}</b><small>{time(f.minutes)}</small></span>
                 </li>
               ))}
             </ul>
@@ -326,33 +228,13 @@ function FriendsPanel({ game, open }: { game: GameT; open: Open }) {
             <h4 className="before">{t("friends.before", { n: friends.before.length })}</h4>
             <div className="friend-row">
               {friends.before.slice(0, 17).map((f) => (
-                <button key={f.id} className="ava" title={`${f.name} · ${time(f.minutes)}`} aria-label={f.name} onClick={() => open(f.url)}>
-                  {f.avatar ? <img src={f.avatar} alt="" loading="lazy" /> : "?"}
-                </button>
+                <span key={f.id} className="ava" title={`${f.name} · ${time(f.minutes)}`}>
+                  {f.avatar ? <img src={f.avatar} alt={f.name} loading="lazy" /> : "?"}
+                </span>
               ))}
             </div>
           </>
         )}
-        <button className="panel-link" onClick={() => open(`${COMMUNITY}/my/friendsthatplay/${game.steamAppid}`)}>{t("friends.all")}</button>
-      </div>
-    </section>
-  );
-}
-
-function DlcPanel({ game, open }: { game: GameT; open: Open }) {
-  const { t } = useStore();
-  const dlc = useDlc(game.id);
-  if (!dlc.length) return null;
-  return (
-    <section className="gp-dlc">
-      <h2>{t("dlc.title")}</h2>
-      <div className="panel">
-        {dlc.map((d) => (
-          <button key={d.appid} className="dlc" onClick={() => open(d.url)}>
-            {d.image ? <img src={d.image} alt="" loading="lazy" /> : <span />}
-            <span><strong>{d.name}</strong><small>{d.by}</small></span>
-          </button>
-        ))}
       </div>
     </section>
   );
@@ -406,7 +288,7 @@ function AchievementsPanel({ game }: { game: GameT }) {
   );
 }
 
-/** Para juegos sin ficha de Steam: la columna derecha enseña lo que se sabe de ellos. */
+/** Lo que se sabe del juego, a la derecha. */
 function AboutPanel({ game }: { game: GameT }) {
   const { t } = useStore();
   return (

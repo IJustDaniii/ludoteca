@@ -1,6 +1,5 @@
-//! Lo que rodea a un juego en la ficha: noticias, amigos que juegan, contenido adicional y perfil.
-//! Todo se pide solo al abrir la pantalla que lo enseña y se guarda en `hub_cache`; sin conexión
-//! se devuelve lo último guardado.
+//! Amigos que juegan a cada juego y perfil propio. Se guarda en `hub_cache`; sin conexión se
+//! devuelve lo último guardado.
 
 use crate::db::library::now_iso;
 use crate::net::Http;
@@ -12,11 +11,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 const API: &str = "https://api.steampowered.com";
-const STORE: &str = "https://store.steampowered.com";
-const CLAN: &str = "https://clan.fastly.steamstatic.com/images";
 const GAP: Duration = Duration::from_millis(200);
-const GAP_STORE: Duration = Duration::from_millis(1500);
-const CLAN_BASE: u64 = 103_582_791_429_521_408;
 const MAX_FRIENDS: usize = 250;
 
 type Res<T> = Result<T, String>;
@@ -63,103 +58,6 @@ fn cached_or(c: &Connection, key: &str, ttl_hours: i64, fetch: impl FnOnce() -> 
         }
         Err(e) => old.map(|(v, _)| v).ok_or(e),
     }
-}
-
-// ---------------------------------------------------------------- noticias
-
-#[derive(Debug, Serialize, Deserialize, PartialEq)]
-pub struct Event {
-    pub gid: String,
-    pub title: String,
-    pub summary: String,
-    /// "broadcast", "patch", "update" o "news".
-    pub kind: String,
-    pub date: i64,
-    pub image: Option<String>,
-    pub comments: i64,
-    pub likes: i64,
-    pub url: String,
-}
-
-/// Quita BBCode, imágenes y saltos de línea: deja el texto corrido del anuncio.
-fn plain(body: &str) -> String {
-    let mut out = String::new();
-    let mut rest = body;
-    while let Some(i) = rest.find('[') {
-        out.push_str(&rest[..i]);
-        let after = &rest[i..];
-        let Some(end) = after.find(']') else {
-            rest = after;
-            break;
-        };
-        let tag = &after[1..end];
-        // El contenido de imágenes y vídeos no es texto.
-        let skip = ["img", "previewyoutube", "video"].iter().find(|t| tag == **t || tag.starts_with(&format!("{t} ")) || tag.starts_with(&format!("{t}=")));
-        let mut next = &after[end + 1..];
-        if let Some(t) = skip
-            && let Some(close) = next.find(&format!("[/{t}]"))
-        {
-            next = &next[close + t.len() + 3..];
-        }
-        out.push(' ');
-        rest = next;
-    }
-    out.push_str(rest);
-    let joined = out.split_whitespace().collect::<Vec<_>>().join(" ").replace("\\[", "[");
-    joined.chars().take(320).collect()
-}
-
-fn event_image(e: &Value, body: &str) -> Option<String> {
-    let clan = e["clan_steamid"].as_str()?.parse::<u64>().ok()?.checked_sub(CLAN_BASE)?;
-    let safe = |f: &str| !f.is_empty() && f.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_' || c == '/' || c == '-') && !f.contains("..");
-    let data: Value = e["jsondata"].as_str().and_then(|s| serde_json::from_str(s).ok()).unwrap_or(Value::Null);
-    if let Some(f) = data["localized_capsule_image"].as_array().and_then(|a| a.iter().find_map(Value::as_str)).filter(|f| safe(f)) {
-        return Some(format!("{CLAN}/{clan}/{f}"));
-    }
-    let start = body.find("{STEAM_CLAN_")?;
-    let tail = &body[start..];
-    let open = tail.find('}')? + 1;
-    let path = tail[open..].split(['[', '"', ' ', '\n']).next()?.trim_start_matches('/');
-    safe(path).then(|| format!("{CLAN}/{path}"))
-}
-
-pub fn parse_events(v: &Value, appid: u32) -> Vec<Event> {
-    let Some(list) = v["events"].as_array() else { return vec![] };
-    list.iter()
-        .filter_map(|e| {
-            let a = &e["announcement_body"];
-            let gid = e["gid"].as_str()?.to_string();
-            let title = a["headline"].as_str().or_else(|| e["event_name"].as_str())?.to_string();
-            let body = a["body"].as_str().unwrap_or("");
-            let num = |x: &Value| x.as_i64().or_else(|| x.as_str().and_then(|s| s.parse().ok())).unwrap_or(0);
-            let kind = match num(&e["event_type"]) {
-                11 => "broadcast",
-                12 => "patch",
-                13 | 14 => "update",
-                _ => "news",
-            };
-            Some(Event {
-                url: format!("{STORE}/news/app/{appid}/view/{gid}"),
-                summary: plain(body),
-                kind: kind.to_string(),
-                date: num(&a["posttime"]).max(0),
-                image: if kind == "patch" { None } else { event_image(e, body) },
-                comments: num(&a["commentcount"]),
-                likes: num(&a["voteupcount"]),
-                gid,
-                title,
-            })
-        })
-        .collect()
-}
-
-pub fn events(http: &dyn Http, c: &Connection, appid: u32, lang: &str) -> Res<Vec<Event>> {
-    let v = cached_or(c, &format!("events/{appid}"), 6, || {
-        let url = format!("{STORE}/events/ajaxgetpartnereventspageable/?clan_accountid=0&appid={appid}&offset=0&count=10&l={}&origin={STORE}", enc(lang));
-        let v = json(&http.get(&url, "steam.events", GAP_STORE)?)?;
-        serde_json::to_value(parse_events(&v, appid)).map_err(|e| e.to_string())
-    })?;
-    serde_json::from_value(v).map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------- amigos
@@ -292,60 +190,10 @@ pub fn profile(http: &dyn Http, c: &Connection, key: &str, steamid: &str) -> Res
     serde_json::from_value(v).map_err(|e| e.to_string())
 }
 
-// ---------------------------------------------------------------- contenido adicional
-
-#[derive(Debug, Serialize, Deserialize, PartialEq)]
-pub struct Dlc {
-    pub appid: u32,
-    pub name: String,
-    pub by: String,
-    pub image: String,
-    pub url: String,
-}
-
-fn app_data(http: &dyn Http, appid: u32, lang: &str) -> Res<Value> {
-    let url = format!("{STORE}/api/appdetails?appids={appid}&l={}&filters=basic,developers", enc(lang));
-    let v = json(&http.get(&url, "steam.appdetails", GAP_STORE)?)?;
-    Ok(v[appid.to_string()]["data"].clone())
-}
-
-pub fn dlc(http: &dyn Http, c: &Connection, appid: u32, lang: &str) -> Res<Vec<Dlc>> {
-    let v = cached_or(c, &format!("dlc/{appid}"), 24 * 30, || {
-        let base = app_data(http, appid, lang)?;
-        let ids: Vec<u32> = base["dlc"].as_array().into_iter().flatten().filter_map(|x| x.as_u64()).map(|x| x as u32).take(3).collect();
-        let mut out = vec![];
-        for id in ids {
-            let Ok(d) = app_data(http, id, lang) else { continue };
-            let Some(name) = d["name"].as_str() else { continue };
-            out.push(Dlc {
-                appid: id,
-                name: name.to_string(),
-                by: d["developers"][0].as_str().unwrap_or("").to_string(),
-                image: d["header_image"].as_str().filter(|s| s.starts_with("https://")).unwrap_or("").to_string(),
-                url: format!("{STORE}/app/{id}"),
-            });
-        }
-        serde_json::to_value(out).map_err(|e| e.to_string())
-    })?;
-    serde_json::from_value(v).map_err(|e| e.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::net::fake::Fake;
-
-    #[test]
-    fn lee_noticias_con_imagen_y_texto_limpio() {
-        let v = serde_json::json!({ "events": [{
-            "gid": "9", "clan_steamid": "103582791432902485", "event_type": "11", "event_name": "x", "jsondata": "{}",
-            "announcement_body": { "headline": "Final", "posttime": "100", "commentcount": "3", "voteupcount": "7",
-                "body": "[img]{STEAM_CLAN_LOC_IMAGE}/3381077/abc.png[/img]\nTwo [b]teams[/b] remain" }
-        }]});
-        let e = &parse_events(&v, 730)[0];
-        assert_eq!(e.image.as_deref(), Some("https://clan.fastly.steamstatic.com/images/3381077/abc.png"));
-        assert_eq!((e.summary.as_str(), e.kind.as_str(), e.comments, e.likes), ("Two teams remain", "broadcast", 3, 7));
-    }
 
     #[test]
     fn separa_amigos_recientes_y_sirve_la_cache_sin_red() {

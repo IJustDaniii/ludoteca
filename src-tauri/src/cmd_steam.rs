@@ -155,12 +155,6 @@ pub fn steam_applist_sync(app: AppHandle, s: State<'_, AppState>) -> Res<usize> 
     r
 }
 
-#[tauri::command(async)]
-pub fn steam_candidates(s: State<'_, AppState>, query: String) -> Res<Vec<steam::Candidate>> {
-    let c = conn(&s)?;
-    Ok(steam::candidates(&c, &query, 8))
-}
-
 /// Asocia (o desasocia con `null`) un juego con un appid de Steam y trae sus metadatos.
 #[tauri::command(async)]
 pub fn steam_associate(s: State<'_, AppState>, id: String, appid: Option<u32>) -> Res<()> {

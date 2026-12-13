@@ -36,6 +36,7 @@ impl Net {
         log.busy_timeout(Duration::from_secs(5)).map_err(|e| e.to_string())?;
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(25)))
+            .timeout_connect(Some(Duration::from_secs(6)))
             .user_agent("Ludoteca/1.0 (+https://github.com/IJustDaniii/ludoteca)")
             .http_status_as_error(false)
             .build()

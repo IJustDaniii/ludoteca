@@ -57,6 +57,7 @@ pub struct AchDto {
     pub name: String,
     pub description: String,
     pub icon: Option<String>,
+    pub icon_gray: Option<String>,
     pub unlocked_at: Option<String>,
     pub rarity: Option<f64>,
     pub hidden: bool,
@@ -286,7 +287,7 @@ pub fn detail(conn: &Connection, id: &str) -> Res<Detail> {
     let mut d = Detail::default();
     let mut st = conn
         .prepare(
-            "SELECT a.ach_id, a.name, a.description, a.icon, COALESCE(a.unlocked_at, m.unlocked_at), a.rarity, a.hidden, a.origin
+            "SELECT a.ach_id, a.name, a.description, a.icon, COALESCE(a.unlocked_at, m.unlocked_at), a.rarity, a.hidden, a.origin, a.icon_gray
              FROM achievements a LEFT JOIN ach_manual m ON m.game_id = a.game_id AND m.ach_id = a.ach_id
              WHERE a.game_id = ?1 ORDER BY a.rowid",
         )
@@ -302,6 +303,7 @@ pub fn detail(conn: &Connection, id: &str) -> Res<Detail> {
                 rarity: r.get(5)?,
                 hidden: r.get::<_, i64>(6)? != 0,
                 origin: r.get(7)?,
+                icon_gray: r.get(8)?,
             })
         })
         .map_err(e)?;
@@ -325,7 +327,7 @@ pub fn detail(conn: &Connection, id: &str) -> Res<Detail> {
     Ok(d)
 }
 
-fn new_id() -> String {
+pub fn new_id() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
 
@@ -417,7 +419,7 @@ pub fn save_edit(conn: &Connection, id: &str, patch: &Value) -> Res<()> {
                 conn.execute(&format!("UPDATE edits SET {k} = ?1 WHERE game_id = ?2"), params![v.as_str(), id]).map_err(e)?;
             }
             "exePath" => {
-                conn.execute("UPDATE sources SET exe_path = ?1 WHERE game_id = ?2 AND platform = 'local'", params![v.as_str().unwrap_or(""), id]).map_err(e)?;
+                conn.execute("UPDATE sources SET exe_path = ?1, installed = (?1 <> '') WHERE game_id = ?2 AND platform = 'local'", params![v.as_str().unwrap_or(""), id]).map_err(e)?;
             }
             "collections" => {
                 conn.execute("DELETE FROM game_collections WHERE game_id = ?1", [id]).map_err(e)?;

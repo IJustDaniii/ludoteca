@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { api } from "../api";
 
@@ -21,6 +21,21 @@ function acquire(): Promise<void> {
 function release() {
   active--;
   queue.shift()?.();
+}
+
+// Cambia tras una precarga: las imágenes y datos ya pintados se vuelven a pedir.
+let version = 0;
+const listeners = new Set<() => void>();
+const subscribe = (fn: () => void) => {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+};
+export const useDataVersion = () => useSyncExternalStore(subscribe, () => version);
+
+export function forgetAll() {
+  done.clear();
+  version++;
+  listeners.forEach((fn) => fn());
 }
 
 export function forgetRemote(id: string) {
@@ -55,6 +70,7 @@ async function load(id: string, kind: Kind): Promise<string | null> {
 export function useRemoteImage(id: string, kind: Kind, enabled: boolean): string | null {
   const key = `${id}/${kind}`;
   const [src, setSrc] = useState<string | null>(done.get(key) ?? null);
+  const v = useDataVersion();
   useEffect(() => {
     if (!enabled) {
       setSrc(null);
@@ -63,6 +79,6 @@ export function useRemoteImage(id: string, kind: Kind, enabled: boolean): string
     let off = false;
     void load(id, kind).then((s) => { if (!off) setSrc(s); });
     return () => { off = true; };
-  }, [id, kind, enabled]);
+  }, [id, kind, enabled, v]);
   return enabled ? src : null;
 }
