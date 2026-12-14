@@ -135,6 +135,9 @@ pub fn preload(app: AppHandle, s: State<'_, AppState>) -> Res<Option<Report>> {
     }
     let _guard = Running;
     let mut rep = Report::default();
+    // La pantalla de carga es solo de la primera vez, aunque algo falle o se cierre a medias: lo que
+    // falte se completa en segundo plano en los siguientes arranques.
+    db::set_setting(&conn(&s)?, DONE_KEY, "1")?;
 
     progress(&app, "library", 0, 1);
     match cmd_media::run_sync(&app, &s, false) {
@@ -224,9 +227,6 @@ pub fn preload(app: AppHandle, s: State<'_, AppState>) -> Res<Option<Report>> {
     });
     imgcache::enforce_budget(&c, &dir, imgcache::budget_bytes(&c))?;
 
-    if rep.errors.is_empty() {
-        db::set_setting(&c, DONE_KEY, "1")?;
-    }
     if let Ok(mut f) = s.failed_images.lock() {
         f.clear();
     }

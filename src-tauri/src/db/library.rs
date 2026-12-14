@@ -525,7 +525,7 @@ pub fn merge_games(conn: &mut Connection, keep_id: &str, drop_id: &str) -> Res<(
     if keep_id == drop_id {
         return Err("No se puede unir un juego consigo mismo".into());
     }
-    let tx = conn.transaction().map_err(e)?;
+    let tx = crate::db::write_tx(conn).map_err(e)?;
     tx.execute("UPDATE sources SET game_id = ?1 WHERE game_id = ?2", params![keep_id, drop_id]).map_err(e)?;
     tx.execute("UPDATE sessions SET game_id = ?1 WHERE game_id = ?2", params![keep_id, drop_id]).map_err(e)?;
     tx.execute("UPDATE OR IGNORE achievements SET game_id = ?1 WHERE game_id = ?2", params![keep_id, drop_id]).map_err(e)?;

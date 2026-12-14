@@ -330,11 +330,13 @@ pub fn inbox_dismiss(s: State<'_, AppState>, ids: Vec<i64>) -> Res<()> {
 
 // ----- Ajustes que necesita el lado Rust -----
 
-const SETTING_KEYS: &[&str] = &["closeToTray", "startMinimized"];
+const SETTING_KEYS: &[&str] = &["closeToTray", "startMinimized", "syncHours"];
+/// La interfaz la lee para enseñar la última sincronización, pero no puede cambiarla.
+const READ_ONLY_KEYS: &[&str] = &["last_sync_all"];
 
 #[tauri::command(async)]
 pub fn get_settings(s: State<'_, AppState>) -> Res<HashMap<String, String>> {
-    with_db(&s, |c| Ok(SETTING_KEYS.iter().filter_map(|k| db::get_setting(c, k).map(|v| (k.to_string(), v))).collect()))
+    with_db(&s, |c| Ok(SETTING_KEYS.iter().chain(READ_ONLY_KEYS).filter_map(|k| db::get_setting(c, k).map(|v| (k.to_string(), v))).collect()))
 }
 
 #[tauri::command(async)]

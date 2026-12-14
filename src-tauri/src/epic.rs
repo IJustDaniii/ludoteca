@@ -333,7 +333,7 @@ pub struct SyncReport {
 /// Biblioteca de Epic → base de datos. No toca las ediciones del usuario. Sin tiempo de juego (Epic no lo da).
 pub fn sync_library(conn: &mut Connection, games: &[EpicGame], installed: &[EpicInstalled]) -> Res<SyncReport> {
     let inst: HashMap<&str, &EpicInstalled> = installed.iter().map(|i| (i.app_name.as_str(), i)).collect();
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     let mut rep = SyncReport { total: games.len(), ..Default::default() };
     for g in games {
         let i = inst.get(g.app_name.as_str());
@@ -409,7 +409,7 @@ pub fn parse_achievements(json: &str) -> Res<Vec<EpicAch>> {
 }
 
 pub fn apply_achievements(conn: &mut Connection, game_id: &str, list: &[EpicAch]) -> Res<()> {
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     for a in list {
         tx.execute(
             "INSERT INTO achievements(game_id,ach_id,origin,name,description,icon,rarity,hidden,unlocked_at) VALUES (?1,?2,'epic',?3,?4,?5,?6,?7,?8)

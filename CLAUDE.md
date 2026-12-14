@@ -32,6 +32,7 @@ App de escritorio (Windows 10/11) que unifica la biblioteca de juegos de Steam, 
 - La interfaz no tiene botones que abran el navegador salvo el inicio de sesión de Steam/Epic. Plugin window-state sin `DECORATIONS` (si no, restaura la barra de Windows).
 
 - Añadir juego (`catalog.rs` + `AddGame.tsx`): busca en la tienda de Steam y, fuera de Steam, en SteamGridDB con Wikipedia/Wikidata de respaldo (ficha, logo P154, carátula o captura; host `wikimedia.org`). Nada se guarda sin que el usuario elija. Un juego de la cuenta de Steam solo gana el ejecutable; uno de fuera guarda sus imágenes en `remote_images(source='user')`. Sin banner, la ficha lo compone con la carátula.
+- SQLite con varias conexiones: las transacciones que escriben usan `db::write_tx` (con `transaction()` fallan con «database is locked» mientras la precarga guarda).
 
 ## Hitos
 1 plan ✔ · 2 esqueleto+CI+release+updater ✔ · 3 interfaz con datos de ejemplo ✔ · 4 BD, locales, tracker ✔ · 5 Steam ✔ · 6 Epic ✔ · 7 portadas/caché/sync ✔ · 8 estadísticas, pulido, medición ✔ (falta validar con cuentas reales y medir RAM/CPU nativa; ver README).

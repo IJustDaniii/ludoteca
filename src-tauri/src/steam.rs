@@ -82,7 +82,7 @@ pub struct SyncReport {
 /// Mete la biblioteca de Steam en la base. Un juego local ya asociado a ese appid recibe la fuente Steam
 /// (así se unen sin duplicar); el resto de juegos nuevos se crean. Nunca toca las ediciones del usuario.
 pub fn sync_library(conn: &mut Connection, owned: &[Owned], installed: &HashMap<u32, Installed>) -> Res<SyncReport> {
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     let mut rep = SyncReport { total: owned.len(), ..Default::default() };
     for o in owned {
         let ext = o.appid.to_string();
@@ -388,7 +388,7 @@ pub fn player_achievements(http: &dyn Http, key: &str, steamid: &str, appid: u32
 
 /// Guarda el esquema; si `unlocked` es `Some`, es el progreso real del usuario y manda sobre las marcas manuales.
 pub fn apply_achievements(conn: &mut Connection, game_id: &str, schema: &[SchemaAch], unlocked: Option<&HashMap<String, String>>) -> Res<()> {
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     for s in schema {
         let at: Option<&String> = unlocked.and_then(|m| m.get(&s.id));
         tx.execute(
@@ -477,7 +477,7 @@ pub fn sync_applist(http: &dyn Http, conn: &mut Connection, key: &str) -> Res<us
         let v = json(&http.get(&url, "steam.applist", GAP)?)?;
         let r = &v["response"];
         let apps = r["apps"].as_array().map(|a| a.as_slice()).unwrap_or(&[]);
-        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
         for a in apps {
             let (Some(id), Some(name)) = (a["appid"].as_u64(), a["name"].as_str()) else { continue };
             tx.execute("INSERT OR REPLACE INTO steam_apps(appid,name,norm) VALUES (?1,?2,?3)", params![id as i64, name, naming::tokens(name).join(" ")]).map_err(|e| e.to_string())?;
@@ -680,6 +680,15 @@ mod tests {
         assert!(owned_games(&h, "K", "1").unwrap_err().contains("Detalles del juego"));
         let h = Fake::with(&[("GetOwnedGames", r#"{"response":{"game_count":0}}"#)]);
         assert!(owned_games(&h, "K", "1").unwrap().is_empty());
+    }
+
+    /// Al abrir la app, la precarga escribe mientras se sincroniza: hay que esperar el turno, no fallar.
+    #[test]
+    fn sincroniza_aunque_otra_conexion_este_escribiendo() {
+        let owned = vec![Owned { appid: 400, name: "Portal".into(), minutes: 1, last_played: None, icon: None }];
+        db::con_escritor_ocupado(|c| {
+            sync_library(c, &owned, &HashMap::new()).unwrap();
+        });
     }
 
     #[test]

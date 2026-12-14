@@ -1,6 +1,6 @@
 //! Base de datos SQLite local. Migraciones solo hacia delante, con copia previa.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 use std::path::{Path, PathBuf};
 
 pub mod library;
@@ -216,6 +216,29 @@ pub fn upgrade(conn: &mut Connection) -> Result<(), String> {
         return Err("La base de datos es de una versión más nueva de Ludoteca".into());
     }
     migrate(conn, current)
+}
+
+/// Transacción para escribir. Pide el turno de escritura al empezar: si otra conexión está guardando,
+/// espera. Con `transaction()` normal, leer primero y escribir después falla con «database is locked».
+pub fn write_tx(conn: &mut Connection) -> rusqlite::Result<Transaction<'_>> {
+    conn.transaction_with_behavior(TransactionBehavior::Immediate)
+}
+
+/// Base en disco con otra conexión que retiene la escritura un momento mientras corre `f`.
+#[cfg(test)]
+pub fn con_escritor_ocupado(f: impl FnOnce(&mut Connection)) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("l.db");
+    let mut conn = open(&path, dir.path()).unwrap();
+    let otra = Connection::open(&path).unwrap();
+    otra.execute_batch("BEGIN IMMEDIATE; INSERT INTO settings(key,value) VALUES ('ruido','1')").unwrap();
+    std::thread::scope(|s| {
+        s.spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            otra.execute_batch("COMMIT").unwrap();
+        });
+        f(&mut conn);
+    });
 }
 
 pub fn get_setting(conn: &Connection, key: &str) -> Option<String> {

@@ -355,7 +355,7 @@ pub fn apply(conn: &mut Connection, info: &Info, exe: Option<&str>, target: Opti
     if title.is_empty() {
         return Err("El título no puede estar vacío".into());
     }
-    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let tx = crate::db::write_tx(conn).map_err(|e| e.to_string())?;
     let c: &Connection = &tx;
     let e = |e: rusqlite::Error| e.to_string();
     if let Some(exe) = exe {
@@ -436,6 +436,19 @@ mod tests {
 
     fn info_of(title: &str) -> Info {
         Info { title: title.into(), description: "d".into(), cover: Some("https://cdn2.steamgriddb.com/grid/a.png".into()), banner: Some("https://malo.example/b.png".into()), ..Default::default() }
+    }
+
+    #[test]
+    fn un_juego_local_queda_guardado_aunque_haya_otra_escritura() {
+        let info = Info { title: "Mi juego".into(), ..Default::default() };
+        db::con_escritor_ocupado(|c| {
+            let id = apply(c, &info, Some("C:/juegos/mio.exe"), None).unwrap();
+            // Se lee con otra conexión, como al volver a abrir la app.
+            let path: String = c.query_row("PRAGMA database_list", [], |r| r.get(2)).unwrap();
+            let nueva = Connection::open(path).unwrap();
+            let lib = crate::db::library::library(&nueva).unwrap();
+            assert!(lib.iter().any(|g| g.id == id && g.title == "Mi juego" && g.installed));
+        });
     }
 
     #[test]
